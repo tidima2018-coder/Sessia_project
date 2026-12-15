@@ -1,0 +1,107 @@
+/* ==========================================================================
+   GadCinema — Responsive Adaptation (Laptop, Tablet, Mobile)
+   ========================================================================== */
+
+@media (max-width: 1180px) {
+  .main-nav {
+    gap: 2px;
+  }
+  .nav-link {
+    padding: 8px 11px;
+    font-size: 0.84rem;
+  }
+  .search-box {
+    width: 215px;
+  }
+  .search-box:focus-within {
+    width: 255px;
+  }
+  .reviews-layout {
+    grid-template-columns: 1fr;
+  }
+  .roulette-layout {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 960px) {
+  .main-nav {
+    display: none;
+  }
+  .mobile-menu-btn {
+    display: inline-flex;
+  }
+  .detail-hero-grid,
+  .person-hero {
+    grid-template-columns: 220px 1fr;
+    gap: 24px;
+  }
+  .footer-inner {
+    grid-template-columns: 1fr;
+  }
+}
+
+@media (max-width: 720px) {
+  .container {
+    padding: 0 16px;
+  }
+  .header-inner {
+    gap: 10px;
+  }
+  .brand-sub {
+    display: none;
+  }
+  .search-box {
+    width: 165px;
+    flex: 1;
+    max-width: 220px;
+  }
+  .search-box:focus-within {
+    width: 220px;
+  }
+  .search-dropdown {
+    position: fixed;
+    left: 12px;
+    right: 12px;
+    top: calc(var(--header-height) + 6px);
+    width: auto;
+  }
+  .hero-section {
+    min-height: 430px;
+    padding: 34px 0 32px;
+  }
+  .shelf-track {
+    grid-auto-columns: 162px;
+    gap: 12px;
+  }
+  .detail-hero-grid,
+  .person-hero,
+  .roulette-result-card {
+    grid-template-columns: 1fr;
+  }
+  .detail-poster-card,
+  .person-photo-wrap,
+  .roulette-result-poster {
+    max-width: 240px;
+    margin: 0 auto;
+  }
+  .media-grid {
+    grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));
+    gap: 14px;
+  }
+  .player-controls-row {
+    gap: 8px;
+  }
+  .volume-slider {
+    width: 58px;
+  }
+  .player-shortcuts-hint {
+    display: none;
+  }
+  .toast-container {
+    left: 14px;
+    right: 14px;
+    bottom: 14px;
+    max-width: none;
+  }
+}
