@@ -1737,6 +1737,23 @@ button.insight-tag:hover {
   background: #050403;
   overflow: hidden;
 }
+
+.player-buffering-indicator {
+  position: absolute;
+  z-index: 4;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
+  padding: 10px 16px;
+  border-radius: 999px;
+  color: #fff;
+  background: rgba(16, 16, 16, 0.78);
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 160ms ease;
+}
+
+.player-buffering-indicator.visible { opacity: 1; }
 .video-stage:fullscreen {
   width: 100vw;
   height: 100vh;

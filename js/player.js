@@ -194,12 +194,14 @@ window.GadCinema.Player = (function () {
               ${currentQuality ? `src="${UI.escapeHtml(spec.sources[currentQuality])}"` : ""}
             ></video>
 
+            <div class="player-buffering-indicator" id="p-buffering" aria-live="polite">Загрузка видео…</div>
+
             <button type="button" class="player-center-play" id="p-center-play" aria-label="Воспроизвести">
               <svg width="30" height="30" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
             </button>
 
             <div class="player-controls" id="p-controls">
-              <div class="player-progress-wrap" id="p-progress-wrap" role="slider" aria-label="Позиция воспроизведения" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
+              <div class="player-progress-wrap" id="p-progress-wrap" role="slider" tabindex="0" aria-label="Позиция воспроизведения" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0">
                 <div class="player-progress-track">
                   <div class="player-progress-buffered" id="p-buffered"></div>
                   <div class="player-progress-fill" id="p-fill"></div>
@@ -257,6 +259,7 @@ window.GadCinema.Player = (function () {
       const qualityEl = document.getElementById("p-quality");
       const voiceGroupEl = document.getElementById("p-voice-group");
       const fsBtn = document.getElementById("p-fs-btn");
+      const bufferingEl = document.getElementById("p-buffering");
 
       video.volume = 0.85;
       let hideControlsTimer = null;
@@ -295,8 +298,35 @@ window.GadCinema.Player = (function () {
       }
 
       function seekBy(delta) {
-        if (!Number.isFinite(video.duration)) return;
-        video.currentTime = Math.max(0, Math.min(video.duration, video.currentTime + delta));
+        if (!Number.isFinite(video.duration) && !video.seekable.length) return;
+        seekToTime(video.currentTime + delta);
+      }
+
+      function seekToTime(target) {
+        if (!Number.isFinite(target)) return false;
+        const ranges = video.seekable;
+        if (ranges?.length) {
+          let nearest = null;
+          let distance = Infinity;
+          for (let i = 0; i < ranges.length; i++) {
+            const bounded = Math.max(ranges.start(i), Math.min(ranges.end(i), target));
+            const gap = Math.abs(target - bounded);
+            if (gap < distance) { nearest = bounded; distance = gap; }
+          }
+          if (nearest !== null) {
+            try { video.currentTime = nearest; return true; } catch { return false; }
+          }
+        }
+        if (!Number.isFinite(video.duration)) return false;
+        try { video.currentTime = Math.max(0, Math.min(video.duration, target)); return true; } catch { return false; }
+      }
+
+      function seekFromPointer(event) {
+        if (!Number.isFinite(video.duration) || video.duration <= 0) return;
+        const rect = progressWrap.getBoundingClientRect();
+        if (!rect.width) return;
+        const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+        seekToTime(ratio * video.duration);
       }
 
       function syncVolumeIcon() {
@@ -336,8 +366,13 @@ window.GadCinema.Player = (function () {
 
       video.addEventListener("play", syncPlayUi);
       video.addEventListener("pause", syncPlayUi);
+      video.addEventListener("waiting", () => bufferingEl?.classList.add("visible"));
+      video.addEventListener("playing", () => bufferingEl?.classList.remove("visible"));
+      video.addEventListener("canplay", () => bufferingEl?.classList.remove("visible"));
       video.addEventListener("timeupdate", updateTimeUi);
       video.addEventListener("progress", updateTimeUi);
+      video.addEventListener("durationchange", updateTimeUi);
+      video.addEventListener("seeked", updateTimeUi);
       video.addEventListener("ended", () => {
         syncPlayUi();
         Storage.savePlaybackProgress(progressKey, 0);
@@ -373,11 +408,17 @@ window.GadCinema.Player = (function () {
       });
 
       progressWrap.addEventListener("click", (e) => {
-        if (!Number.isFinite(video.duration)) return;
-        const rect = progressWrap.getBoundingClientRect();
-        const ratio = Math.max(0, Math.min(1, (e.clientX - rect.left) / rect.width));
-        video.currentTime = ratio * video.duration;
+        seekFromPointer(e);
         updateTimeUi();
+      });
+      progressWrap.addEventListener("pointerdown", (e) => {
+        if (e.pointerType === "touch") { seekFromPointer(e); updateTimeUi(); }
+      });
+      progressWrap.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+          e.preventDefault(); seekBy(e.key === "ArrowLeft" ? -5 : 5);
+        } else if (e.key === "Home") { e.preventDefault(); seekToTime(0); }
+        else if (e.key === "End" && Number.isFinite(video.duration)) { e.preventDefault(); seekToTime(video.duration); }
       });
 
       qualityEl?.addEventListener("change", () => {

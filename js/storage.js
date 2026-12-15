@@ -215,7 +215,7 @@ window.GadCinema.Storage = (function () {
     cache[cacheKey] = { expiresAt: Date.now() + ttlMs, data };
     let keys = Object.keys(cache);
     keys.sort((a, b) => (cache[a].expiresAt || 0) - (cache[b].expiresAt || 0));
-    while (keys.length > 45 || JSON.stringify(cache).length > 1500000) {
+    while (keys.length > 220 || JSON.stringify(cache).length > 4000000) {
       delete cache[keys.shift()];
     }
     safeWrite(KEYS.API_CACHE, cache);

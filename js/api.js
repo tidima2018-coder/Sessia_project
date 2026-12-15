@@ -1,29 +1,13 @@
-/* ==========================================================================
-   GadCinema — Server-Proxied TMDB API Client
-   All TMDB calls go through /api/tmdb/* on the backend so API keys never
-   appear in browser JavaScript or network requests.
-   ========================================================================== */
+/* TMDB client API: the public key is configured in js/config.js. */
 window.GadCinema = window.GadCinema || {};
 
 window.GadCinema.API = (function () {
   const { Config, Storage, FallbackData } = window.GadCinema;
 
-  let publicConfig = {
-    tmdbAvailable: false
-  };
-  let configLoaded = false;
+  let publicConfig = { tmdbAvailable: Boolean(Config.TMDB_API_KEY) };
 
   async function loadPublicConfig() {
-    if (configLoaded) return publicConfig;
-    try {
-      const res = await fetch("/api/config", { signal: AbortSignal.timeout(4000) });
-      if (res.ok) {
-        publicConfig = await res.json();
-      }
-    } catch {
-      // Static file:// or offline fallback — silently use local cache/fallback
-    }
-    configLoaded = true;
+    publicConfig = { tmdbAvailable: Boolean(Config.TMDB_API_KEY) };
     return publicConfig;
   }
 
@@ -64,21 +48,19 @@ window.GadCinema.API = (function () {
       if (cached) return cached;
     }
 
-    if (!publicConfig.tmdbAvailable) {
-      throw Object.assign(new Error("TMDB_SERVER_UNCONFIGURED"), { code: "TMDB_SERVER_UNCONFIGURED" });
-    }
-
     const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), 9000);
+    const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      const res = await fetch(`/api/tmdb/${endpoint}?${queryParams.toString()}`, {
+      if (!Config.TMDB_API_KEY) throw Object.assign(new Error("TMDB_API_KEY_UNCONFIGURED"), { code: "TMDB_API_KEY_UNCONFIGURED" });
+      queryParams.set("api_key", Config.TMDB_API_KEY);
+      const res = await fetch(`${Config.TMDB_API_BASE}/${endpoint}?${queryParams.toString()}`, {
         headers: { Accept: "application/json" },
         signal: controller.signal
       });
       clearTimeout(timer);
 
       if (!res.ok) {
-        const err = new Error(`TMDB Proxy HTTP ${res.status}`);
+        const err = new Error(`TMDB HTTP ${res.status}`);
         err.status = res.status;
         throw err;
       }
@@ -88,10 +70,12 @@ window.GadCinema.API = (function () {
         throw new Error(data.error || "TMDB proxy fallback");
       }
 
-      Storage.setCachedApi(cacheKey, data, options.ttlMs || 15 * 60 * 1000);
+      Storage.setCachedApi(cacheKey, data, options.ttlMs || 6 * 60 * 60 * 1000);
       return data;
     } catch (err) {
       clearTimeout(timer);
+      const stale = Storage.getCachedApi(cacheKey, true);
+      if (stale) return stale;
       throw err;
     }
   }
@@ -198,7 +182,8 @@ window.GadCinema.API = (function () {
           results: merged,
           totalResults: Math.min(20000, (movies.total_results || 0) + (tvs.total_results || 0)),
           totalPages: Math.min(500, Math.max(movies.total_pages || 1, tvs.total_pages || 1)),
-          page
+          page,
+          source: "tmdb"
         };
       }
 
@@ -219,7 +204,8 @@ window.GadCinema.API = (function () {
         results: dedupeItems((data.results || []).map((r) => normalizeItem(r, type))),
         totalResults: data.total_results || 0,
         totalPages: Math.min(500, data.total_pages || 1),
-        page: data.page || page
+        page: data.page || page,
+        source: "tmdb"
       };
     } catch {
       const fb = FallbackData.getCatalog({ type, genre, year, minRating, sort, page });
@@ -227,7 +213,8 @@ window.GadCinema.API = (function () {
         results: dedupeItems(fb.results.map((r) => normalizeItem(r, r.mediaType))),
         totalResults: fb.totalResults,
         totalPages: fb.totalPages,
-        page: Math.min(page, fb.totalPages)
+        page: Math.min(page, fb.totalPages),
+        source: "fallback"
       };
     }
   }
@@ -246,11 +233,12 @@ window.GadCinema.API = (function () {
       return {
         results: filtered,
         totalResults: data.total_results || filtered.length,
-        totalPages: Math.min(500, data.total_pages || 1)
+        totalPages: Math.min(500, data.total_pages || 1),
+        source: "tmdb"
       };
     } catch {
       const res = dedupeItems(FallbackData.searchAll(clean).map((r) => normalizeItem(r, r.media_type || r.mediaType)));
-      return { results: res, totalResults: res.length, totalPages: 1 };
+      return { results: res, totalResults: res.length, totalPages: 1, source: "fallback" };
     }
   }
 
@@ -278,10 +266,18 @@ window.GadCinema.API = (function () {
           // Optional English enrichment
         }
       }
-      return normalizeItem(data, safeType);
+      const detail = normalizeItem(data, safeType);
+      if (!detail.videos?.results?.length) {
+        detail.videos = { results: await fetchTitleVideos(safeType, numId) };
+      }
+      return detail;
     } catch {
       const fb = FallbackData.getDetail(safeType, numId);
-      return fb ? normalizeItem(fb, safeType) : null;
+      if (!fb) return null;
+      const fallbackDetail = normalizeItem(fb, safeType);
+      // Only TMDB's response for this exact type and ID can authorize a trailer.
+      fallbackDetail.videos = { results: [] };
+      return fallbackDetail;
     }
   }
 
@@ -292,6 +288,18 @@ window.GadCinema.API = (function () {
       return await request(`tv/${numId}/season/${numSeason}`);
     } catch {
       return FallbackData.getSeasonEpisodes(numId, numSeason);
+    }
+  }
+
+  async function fetchTitleVideos(mediaType, id) {
+    if (mediaType !== "movie" && mediaType !== "tv") return [];
+    const numId = Number(id);
+    if (!Number.isInteger(numId) || numId <= 0) return [];
+    try {
+      const data = await request(`${mediaType}/${numId}/videos`);
+      return (data.results || []).filter((video) => video && video.site === "YouTube" && video.key && video.type === "Trailer");
+    } catch {
+      return [];
     }
   }
 
@@ -325,6 +333,7 @@ window.GadCinema.API = (function () {
     fetchCatalog,
     searchMulti,
     fetchDetail,
+    fetchTitleVideos,
     fetchSeasonEpisodes,
     fetchPerson
   };

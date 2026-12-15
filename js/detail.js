@@ -175,7 +175,7 @@ window.GadCinema.Detail = (function () {
                   ${
                     trailerKey
                       ? `<button type="button" class="btn btn-lg btn-glass" id="detail-trailer-btn">Трейлер</button>`
-                      : ""
+                      : `<span class="btn btn-lg btn-glass" aria-disabled="true">Трейлер недоступен</span>`
                   }
                   <button type="button" class="btn btn-lg btn-ghost" id="detail-fav-btn">
                     ${userState.favorite ? "♥ В избранном" : "♡ В избранное"}

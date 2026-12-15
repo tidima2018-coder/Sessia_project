@@ -1,28 +1,19 @@
 # GadCinema
 
-GadCinema is a Russian-language movie and series catalog built with vanilla JavaScript, a small Node.js server, and TMDB. It has no database, account system, or uploaded movie files.
+GadCinema is a static Russian-language movie and series catalog. It uses the TMDB client API directly from the browser and stores the user's collection and API cache in LocalStorage. No database or application backend is required.
 
-## Run locally
+## Set up TMDB once
 
-1. Install Node.js 18 or newer.
-2. Run `npm start` and open `http://localhost:3000`.
+Create a TMDB API key in your TMDB account, then set `TMDB_API_KEY` in `js/config.js`. The key is a public client credential: visitors can inspect it in browser network requests. Do not use a private read token here. TMDB metadata, posters, ratings, search, credits, and per-title trailers require a valid key and a static host that permits browser requests to TMDB.
 
-The site starts without a database or any cloud account. To enable the live TMDB catalog, the site operator can set `TMDB_API_KEY` or `TMDB_READ_TOKEN` in the server environment (or in a local `.env` file based on `.env.example`) and restart the server. Credentials stay on the server and are never exposed in browser JavaScript. Without a TMDB credential, the server still runs and the app uses its small local fallback catalog; the full paginated catalog and remote search are then unavailable.
+Open `index.html` through any static web host. With the key configured, catalog pages load on demand from TMDB; movies and series use separate discovery endpoints and items are deduplicated by media type and TMDB ID. Search uses TMDB's multi-search API. Results and detail requests are cached in LocalStorage, including expired entries as an offline fallback. TMDB paginates discovery results (normally 20 per page); browse or search additional pages rather than downloading the whole catalog at startup.
 
-## Catalog and search
-
-Live catalog pages, filters, and multi-search results are requested from TMDB as the visitor pages through them. Movie and TV discovery are separate, results are deduplicated by media type and TMDB ID, and API responses are cached in the browser and briefly in server memory. TMDB currently limits many result lists to 500 pages; pages are fetched on demand rather than loading the full catalog at startup.
-
-TMDB provides metadata, artwork, ratings, cast, and trailer references. It does not grant rights to stream full movies.
+TMDB provides metadata, artwork, ratings, cast, and trailer references. It does not provide full movies or grant streaming rights. A trailer is selected only from the Videos response for the exact movie/TV ID. If none is available, the detail page says “Трейлер недоступен”.
 
 ## Video
 
-No movie or series video files are stored in this project. The player only accepts HTTPS sources explicitly registered for the exact TMDB movie ID or TV episode ID in `Config.VIDEO_SOURCES_CONFIG` (`js/config.js`). That registry is empty by default. Direct streams can list fixed qualities; HLS/DASH manifests use adaptive quality through Shaka Player, loaded only when a registered manifest is played. If a registered stream is absent or fails, the player shows an unavailable state and may offer a YouTube trailer returned for that same TMDB title. Do not add a stream unless its provider and rights have been verified.
+No movie or series video files are stored in this project. The player only accepts HTTPS sources explicitly registered for the exact TMDB movie ID or TV episode key in `Config.VIDEO_SOURCES_CONFIG` (`js/config.js`). The registry is empty by default. Direct sources can list fixed qualities; HLS/DASH manifests use Shaka Player. A missing or failed full-video source produces “Полное видео временно недоступно”; a trailer is offered as a separate action. Register a stream only after confirming its provider and rights.
 
-## Local data
+The HTML5 controls support playback, pause, seeking, volume, and fullscreen. LocalStorage stores favorites, watch statuses, personal ratings, reviews, profile, history, and playback progress on the current browser/device. There is no cloud synchronization.
 
-Favorites, watch statuses, personal ratings, reviews, profile, history, and playback progress are stored in browser LocalStorage. They remain on that browser and device; there is no cloud synchronization.
-
-## Existing features
-
-The app includes a hash router, catalog filters and pagination, multi-page search, title and actor pages, TV seasons and episodes, roulette, trailer playback, local collections, and responsive styling.
+The project retains its hash router, filters, paginated catalog and search, title and actor pages, TV seasons/episodes, roulette, local collections, and responsive styling.
