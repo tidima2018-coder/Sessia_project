@@ -52,7 +52,7 @@ window.GadCinema.Detail = (function () {
   function getTrailerKey(item) {
     const videos = item.videos?.results || [];
     const yt = videos.filter((v) => v.site === "YouTube");
-    const trailer = yt.find((v) => v.type === "Trailer" && v.official) || yt.find((v) => v.type === "Trailer") || yt[0];
+    const trailer = yt.find((v) => v.type === "Trailer" && v.official) || yt.find((v) => v.type === "Trailer");
     return trailer ? trailer.key : "";
   }
 
@@ -70,7 +70,7 @@ window.GadCinema.Detail = (function () {
         <div class="container page-enter" style="padding-top:48px;">
           <div class="empty-state glass-panel">
             <h3>Тайтл не найден</h3>
-            <p>Не удалось загрузить информацию по этому фильму или сериалу. Возможно, ссылка устарела или отсутствует подключение к TMDB API.</p>
+            <p>Не удалось загрузить информацию по этому фильму или сериалу. Проверьте адрес страницы и повторите попытку позже.</p>
             <a href="#/catalog" class="btn btn-gold">Вернуться в каталог</a>
           </div>
         </div>`;
@@ -100,7 +100,9 @@ window.GadCinema.Detail = (function () {
     const trailerKey = getTrailerKey(item);
     const audienceTags = buildAudienceTags(item);
     const curatedCols = buildCollectionsMatches(item);
-    const recommendations = (item.recommendations?.results || []).slice(0, 12).map((r) => API.normalizeItem(r, item.mediaType));
+    const recommendations = API.dedupeItems(
+      (item.recommendations?.results || []).map((r) => API.normalizeItem(r, r.media_type || item.mediaType))
+    ).slice(0, 12);
 
     const userState = Storage.getItemState(item.mediaType, item.id);
     const inlineCastHtml = cast.slice(0, 6).map((actor) =>
@@ -350,21 +352,23 @@ window.GadCinema.Detail = (function () {
       UI.openTrailerModal(item.title, trailerKey);
     });
 
-    // Mount Player
+    // Mount Player strictly bound to this title (or initial S1E1 for TV)
     const playerMount = document.getElementById("detail-player-mount");
-    const autoplayParam = params.get("autoplay") === "1";
-    Player.mount(playerMount, { item, trailerKey, autoLaunchDemo: autoplayParam });
+    const initialSeason = item.mediaType === "tv" ? 1 : null;
+    const initialEpisode = item.mediaType === "tv" ? 1 : null;
+    Player.mount(playerMount, {
+      item,
+      trailerKey,
+      seasonNumber: initialSeason,
+      episodeNumber: initialEpisode,
+      episodeLabel: item.mediaType === "tv" ? "Сезон 1, Серия 1" : ""
+    });
 
-    // Watch button scrolls to player (and launches demo if desired or focuses player)
+    // Watch button scrolls smoothly to the player section
     document.getElementById("detail-watch-btn")?.addEventListener("click", () => {
       document.getElementById("player-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      const launchDemoBtn = document.getElementById("player-launch-demo-btn");
       const playBtn = document.getElementById("p-play-btn");
-      if (playBtn) {
-        playBtn.click();
-      } else if (launchDemoBtn) {
-        launchDemoBtn.click();
-      }
+      if (playBtn) playBtn.click();
     });
 
     // Mount Reviews
@@ -378,10 +382,8 @@ window.GadCinema.Detail = (function () {
       initSeasonsSection(item, trailerKey, playerMount);
     }
 
-    if (autoplayParam) {
-      setTimeout(() => {
-        document.getElementById("player-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
-      }, 220);
+    if (params.get("autoplay") === "1") {
+      document.getElementById("player-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
     }
   }
 
@@ -429,7 +431,7 @@ window.GadCinema.Detail = (function () {
       }
 
       listEl.innerHTML = episodes.map((ep) => `
-        <article class="episode-card" data-ep-label="Сезон ${seasonNum}, Серия ${ep.episode_number}: ${UI.escapeHtml(ep.name || "")}">
+        <article class="episode-card" data-season="${seasonNum}" data-episode="${ep.episode_number}" data-ep-label="Сезон ${seasonNum}, Серия ${ep.episode_number}: ${UI.escapeHtml(ep.name || "")}">
           <div class="episode-head">
             <span class="episode-num">Сезон ${seasonNum} • Серия ${ep.episode_number}</span>
             <span class="episode-runtime">${ep.runtime ? `${ep.runtime} мин` : (ep.air_date ? UI.formatDateRu(ep.air_date) : "")}</span>
@@ -445,8 +447,16 @@ window.GadCinema.Detail = (function () {
       listEl.querySelectorAll(".ep-watch-btn").forEach((btn) => {
         btn.addEventListener("click", () => {
           const card = btn.closest(".episode-card");
-          const epLabel = card?.dataset.epLabel || `Сезон ${seasonNum}`;
-          Player.mount(playerMount, { item, trailerKey, episodeLabel: epLabel, autoLaunchDemo: true });
+          const sNum = Number(card?.dataset.season || seasonNum);
+          const eNum = Number(card?.dataset.episode || 1);
+          const epLabel = card?.dataset.epLabel || `Сезон ${sNum}, Серия ${eNum}`;
+          Player.mount(playerMount, {
+            item,
+            trailerKey,
+            seasonNumber: sNum,
+            episodeNumber: eNum,
+            episodeLabel: epLabel
+          });
           document.getElementById("player-section")?.scrollIntoView({ behavior: "smooth", block: "start" });
         });
       });

@@ -1,8 +1,8 @@
 /* ==========================================================================
-   GadCinema — Custom HTML5 Video Player
-   Supports Play/Pause, Seek, Time Tooltip, Volume/Mute, Fullscreen,
-   Real Available Quality Tiers, Audio Tracks, Keyboard Shortcuts,
-   and Honest Open-License Demo Fallback.
+   GadCinema — Custom HTML5 Video Player (Strict Per-Title / Per-Episode ID)
+   NEVER plays random or unrelated videos. If a title or episode has no
+   verified source in VIDEO_SOURCES_CONFIG, honestly displays
+   "Видео временно недоступно" and offers the official TMDB trailer (if any).
    ========================================================================== */
 window.GadCinema = window.GadCinema || {};
 
@@ -10,6 +10,34 @@ window.GadCinema.Player = (function () {
   const { Config, Storage, UI } = window.GadCinema;
 
   let activeCleanup = null;
+  let shakaLoadPromise = null;
+
+  function loadShakaPlayer() {
+    if (window.shaka?.Player) return Promise.resolve(window.shaka);
+    if (!shakaLoadPromise) {
+      shakaLoadPromise = new Promise((resolve, reject) => {
+        const script = document.createElement("script");
+        script.src = "https://cdn.jsdelivr.net/npm/shaka-player@5.3.8/dist/shaka-player.compiled.js";
+        script.onload = () => window.shaka?.Player
+          ? resolve(window.shaka)
+          : reject(new Error("Shaka Player did not initialize"));
+        script.onerror = () => {
+          shakaLoadPromise = null;
+          reject(new Error("Shaka Player could not be loaded"));
+        };
+        document.head.appendChild(script);
+      });
+    }
+    return shakaLoadPromise;
+  }
+
+  function isSecureUrl(value) {
+    try {
+      return new URL(value).protocol === "https:";
+    } catch {
+      return false;
+    }
+  }
 
   function formatTime(sec) {
     if (!Number.isFinite(sec) || sec < 0) return "0:00";
@@ -30,81 +58,105 @@ window.GadCinema.Player = (function () {
     }
   }
 
-  function mount(container, { item, trailerKey = "", episodeLabel = "", autoLaunchDemo = false }) {
-    destroy();
-    if (!container) return;
+  function resolveSourceForTitle({ item, seasonNumber = null, episodeNumber = null }) {
+    const reg = Config.VIDEO_SOURCES_CONFIG || {};
+    if (item.mediaType === "tv") {
+      if (seasonNumber !== null && episodeNumber !== null) {
+        const epKey = `${item.id}:${seasonNumber}:${episodeNumber}`;
+        const spec = reg.episodes?.[epKey] || null;
+        return isVerifiedSourceSpec(spec) ? spec : null;
+      }
+      return null;
+    }
+    const spec = reg.movies?.[String(item.id)] || null;
+    return isVerifiedSourceSpec(spec) ? spec : null;
+  }
 
-    const customKey = `${item.mediaType}:${item.id}`;
-    const customConfig = Config.VIDEO_SOURCES_CONFIG.customTitles[customKey] || null;
-    const samples = Config.VIDEO_SOURCES_CONFIG.openLicenseSamples;
-    let activeDemoIdx = item.id % samples.length;
+  function isVerifiedSourceSpec(spec) {
+    if (!spec || typeof spec !== "object") return false;
+    const hasManifest = isSecureUrl(spec.manifestUrl);
+    const hasQuality = Object.values(spec.sources || {}).some(isSecureUrl);
+    return hasManifest || hasQuality;
+  }
+
+  function mount(container, { item, trailerKey = "", seasonNumber = null, episodeNumber = null, episodeLabel = "" }) {
+    destroy();
+    if (!container || !item) return;
+
+    const sourceSpec = resolveSourceForTitle({ item, seasonNumber, episodeNumber });
+    const progressKey = item.mediaType === "tv"
+      ? `tv:${item.id}:s${seasonNumber || 0}:e${episodeNumber || 0}`
+      : `movie:${item.id}`;
 
     function renderUnavailableState() {
-      const sample = samples[activeDemoIdx];
-      const tracks = sample.audioTracks || [{ id: "orig", label: "Original Stereo" }];
+      if (!container.isConnected) return;
+      const displayLabel = episodeLabel
+        ? `${item.title} — ${episodeLabel}`
+        : item.title;
+
       container.innerHTML = `
         <div class="player-shell">
-          <div class="player-voice-bar">
-            <div class="player-voice-group">
-              <span class="player-voice-label">Озвучка / Аудио:</span>
-              ${tracks.map((a, idx) => `
-                <button type="button" class="player-voice-pill ${idx === 0 ? "active" : ""}" disabled title="Запустите демо-видео или подключите поток">${UI.escapeHtml(a.label)}</button>
-              `).join("")}
-            </div>
-            <span class="player-source-pill">Видеофайл не подключён</span>
-          </div>
           <div class="player-header-bar">
             <div class="player-now-playing">
-              <span>${UI.escapeHtml(item.title)}${episodeLabel ? ` — ${UI.escapeHtml(episodeLabel)}` : ""}</span>
+              <span>${UI.escapeHtml(displayLabel)}</span>
+              <span class="player-source-pill">ID: ${UI.escapeHtml(item.mediaType)}/${UI.escapeHtml(String(item.id))}${episodeNumber ? ` (S${seasonNumber}E${episodeNumber})` : ""}</span>
             </div>
-            <div style="font-size:0.8rem; color:var(--text-muted);">HTML5 Video API</div>
           </div>
-          <div class="video-unavailable-overlay">
+          <div class="video-unavailable-overlay" id="video-unavailable-stage">
             <div class="video-unavailable-box">
-              <h3>Полнометражный видеопоток недоступен в демо-конфигурации</h3>
+              <h3>Видео временно недоступно</h3>
               <p>
-                GadCinema не имитирует пиратское воспроизведение фильмов. Для данного тайтла в
-                <code>VIDEO_SOURCES_CONFIG</code> не подключена прямая видеоссылка. Вы можете посмотреть
-                официальный трейлер или протестировать HTML5-плеер на легальном видео с открытой лицензией
-                (<strong>${UI.escapeHtml(sample.title)}</strong>).
+                Для ${item.mediaType === "tv" ? "этой серии" : "этого фильма"} («${UI.escapeHtml(displayLabel)}») не подключён легальный источник полного видео.
+                ${trailerKey ? "Вы можете посмотреть официальный трейлер этого произведения." : ""}
               </p>
               <div class="video-unavailable-actions">
                 ${
                   trailerKey
-                    ? `<button type="button" class="btn btn-gold" id="player-open-trailer-btn">Смотреть трейлер</button>`
+                    ? `<button type="button" class="btn btn-gold" id="player-play-trailer-inline-btn">Смотреть официальный трейлер</button>`
                     : ""
                 }
-                <button type="button" class="btn btn-glass" id="player-launch-demo-btn">
-                  Запустить демо-видео (открытая лицензия)
-                </button>
               </div>
             </div>
           </div>
         </div>
       `;
 
-      document.getElementById("player-open-trailer-btn")?.addEventListener("click", () => {
-        UI.openTrailerModal(item.title, trailerKey);
-      });
-      document.getElementById("player-launch-demo-btn")?.addEventListener("click", () => {
-        mountActivePlayer(samples[activeDemoIdx], true);
+      document.getElementById("player-play-trailer-inline-btn")?.addEventListener("click", () => {
+        const stage = document.getElementById("video-unavailable-stage");
+        if (!stage || !trailerKey) return;
+        stage.style.padding = "0";
+        stage.innerHTML = `
+          <div class="trailer-frame-wrap" style="border-radius:0;">
+            <iframe
+              src="https://www.youtube.com/embed/${encodeURIComponent(trailerKey)}?autoplay=1&rel=0"
+              title="${UI.escapeHtml(item.title)} — Официальный трейлер"
+              allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
+              allowfullscreen
+            ></iframe>
+          </div>
+        `;
       });
     }
 
-    function mountActivePlayer(sourceSpec, isOpenDemo = false) {
-      const qualities = ["360p", "480p", "720p", "1080p"].filter((q) => Boolean(sourceSpec.sources?.[q]));
+    function mountActivePlayer(spec) {
+      const hasManifest = isSecureUrl(spec.manifestUrl);
+      const qualities = hasManifest ? [] : ["360p", "480p", "720p", "1080p"].filter((q) => isSecureUrl(spec.sources?.[q]));
+      if (!qualities.length && !hasManifest) {
+        renderUnavailableState();
+        return;
+      }
+
       let currentQuality = qualities.includes("720p") ? "720p" : qualities[0];
-      const progressKey = `${customKey}:${sourceSpec.id || "custom"}${episodeLabel ? `:${episodeLabel}` : ""}`;
-      const audioTracksList = Array.isArray(sourceSpec.audioTracks) && sourceSpec.audioTracks.length
-        ? sourceSpec.audioTracks
-        : [{ id: "orig", label: "Original Stereo" }];
+      const audioTracksList = Array.isArray(spec.audioTracks) && spec.audioTracks.length
+        ? spec.audioTracks
+        : [{ id: "orig", label: "Оригинальная дорожка" }];
       let selectedAudioIdx = 0;
 
-      const qualitySelectHtml = qualities.length > 0
-        ? `<select id="p-quality" class="player-select" aria-label="Качество видео">
-            ${qualities.map((q) => `<option value="${q}" ${q === currentQuality ? "selected" : ""}>${q}</option>`).join("")}
-          </select>`
-        : "";
+      const qualitySelectHtml = qualities.length ? `
+        <select id="p-quality" class="player-select" aria-label="Качество видео">
+          ${qualities.map((q) => `<option value="${q}" ${q === currentQuality ? "selected" : ""}>${q}</option>`).join("")}
+        </select>
+      ` : `<span class="player-source-pill">Адаптивное качество</span>`;
 
       const topVoiceButtonsHtml = audioTracksList.map((a, idx) => `
         <button type="button" class="player-voice-pill ${idx === selectedAudioIdx ? "active" : ""}" data-audio-idx="${idx}">
@@ -112,11 +164,7 @@ window.GadCinema.Player = (function () {
         </button>
       `).join("");
 
-      const demoSwitcherHtml = isOpenDemo
-        ? `<select id="p-demo-sample" class="player-select" aria-label="Демонстрационный ролик">
-            ${samples.map((s, i) => `<option value="${i}" ${i === activeDemoIdx ? "selected" : ""}>${UI.escapeHtml(s.title)}</option>`).join("")}
-          </select>`
-        : "";
+      const displayLabel = episodeLabel ? `${item.title} — ${episodeLabel}` : item.title;
 
       container.innerHTML = `
         <div class="player-shell">
@@ -126,16 +174,14 @@ window.GadCinema.Player = (function () {
               ${topVoiceButtonsHtml}
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
-              ${demoSwitcherHtml}
               ${trailerKey ? `<button type="button" class="btn btn-sm btn-ghost" id="p-trailer-btn">Трейлер</button>` : ""}
-              ${isOpenDemo ? `<button type="button" class="btn btn-sm btn-ghost" id="p-back-info-btn">Свернуть демо</button>` : ""}
             </div>
           </div>
 
           <div class="player-header-bar">
             <div class="player-now-playing">
-              <span>${isOpenDemo ? UI.escapeHtml(sourceSpec.title) : `${UI.escapeHtml(item.title)}${episodeLabel ? ` — ${UI.escapeHtml(episodeLabel)}` : ""}`}</span>
-              <span class="player-source-pill">${isOpenDemo ? "Открытая лицензия (CC BY)" : "Подключённый поток"}</span>
+              <span>${UI.escapeHtml(displayLabel)}</span>
+              <span class="player-source-pill">ID: ${UI.escapeHtml(item.mediaType)}/${UI.escapeHtml(String(item.id))}</span>
             </div>
           </div>
 
@@ -145,7 +191,7 @@ window.GadCinema.Player = (function () {
               class="video-element"
               preload="metadata"
               playsinline
-              src="${UI.escapeHtml(sourceSpec.sources[currentQuality])}"
+              ${currentQuality ? `src="${UI.escapeHtml(spec.sources[currentQuality])}"` : ""}
             ></video>
 
             <button type="button" class="player-center-play" id="p-center-play" aria-label="Воспроизвести">
@@ -191,7 +237,6 @@ window.GadCinema.Player = (function () {
 
           <div class="player-shortcuts-hint">
             <span>Клавиатура: <strong>Space/K</strong> — пауза • <strong>← / →</strong> — перемотка ±10с • <strong>↑ / ↓</strong> — громкость • <strong>M</strong> — звук • <strong>F</strong> — полный экран</span>
-            <span>${UI.escapeHtml(sourceSpec.note || "")}</span>
           </div>
         </div>
       `;
@@ -212,11 +257,12 @@ window.GadCinema.Player = (function () {
       const qualityEl = document.getElementById("p-quality");
       const voiceGroupEl = document.getElementById("p-voice-group");
       const fsBtn = document.getElementById("p-fs-btn");
-      const demoSampleEl = document.getElementById("p-demo-sample");
 
       video.volume = 0.85;
       let hideControlsTimer = null;
       let lastSavedSec = -1;
+      let shakaPlayer = null;
+      let unavailableRendered = false;
 
       const PLAY_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>`;
       const PAUSE_ICON = `<svg viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="5" width="4" height="14"/><rect x="14" y="5" width="4" height="14"/></svg>`;
@@ -225,27 +271,22 @@ window.GadCinema.Player = (function () {
         const paused = video.paused;
         playBtn.innerHTML = paused ? PLAY_ICON : PAUSE_ICON;
         centerPlay.classList.toggle("hidden", !paused);
-        if (paused) {
-          stage.classList.remove("controls-hidden");
-        } else {
-          scheduleHideControls();
-        }
+        if (paused) stage.classList.remove("controls-hidden");
+        else scheduleHideControls();
       }
 
       function scheduleHideControls() {
         clearTimeout(hideControlsTimer);
         stage.classList.remove("controls-hidden");
         if (!video.paused) {
-          hideControlsTimer = setTimeout(() => {
-            stage.classList.add("controls-hidden");
-          }, 2600);
+          hideControlsTimer = setTimeout(() => stage.classList.add("controls-hidden"), 2600);
         }
       }
 
       function togglePlay() {
         if (video.paused) {
           video.play().catch((err) => {
-            UI.showToast("Не удалось запустить воспроизведение. Проверьте подключение к интернету.", "error");
+            UI.showToast("Не удалось запустить воспроизведение видеопотока.", "error");
             console.warn(err);
           });
         } else {
@@ -291,14 +332,6 @@ window.GadCinema.Player = (function () {
           video.currentTime = saved;
         }
         updateTimeUi();
-        if (video.audioTracks && video.audioTracks.length > 1 && voiceGroupEl) {
-          voiceGroupEl.innerHTML = `<span class="player-voice-label">Выбор озвучки / дорожки:</span>` +
-            Array.from(video.audioTracks).map((tr, i) => `
-              <button type="button" class="player-voice-pill ${tr.enabled ? "active" : ""}" data-audio-idx="${i}">
-                ${UI.escapeHtml(tr.label || tr.language || `Дорожка ${i + 1}`)}
-              </button>
-            `).join("");
-        }
       });
 
       video.addEventListener("play", syncPlayUi);
@@ -310,7 +343,9 @@ window.GadCinema.Player = (function () {
         Storage.savePlaybackProgress(progressKey, 0);
       });
       video.addEventListener("error", () => {
-        UI.showToast("Ошибка загрузки видеопотока (возможно, нет сети).", "error");
+        unavailableRendered = true;
+        destroy();
+        renderUnavailableState();
       });
 
       playBtn.addEventListener("click", togglePlay);
@@ -347,7 +382,7 @@ window.GadCinema.Player = (function () {
 
       qualityEl?.addEventListener("change", () => {
         const nextQ = qualityEl.value;
-        const nextSrc = sourceSpec.sources[nextQ];
+        const nextSrc = spec.sources[nextQ];
         if (!nextSrc) return;
         const wasPlaying = !video.paused;
         const savedTime = video.currentTime;
@@ -386,22 +421,13 @@ window.GadCinema.Player = (function () {
               if (playing) video.play().catch(() => {});
             }, { once: true });
           }
-          UI.showToast(`Выбрана озвучка: ${track?.label || "Original"}`, "info");
+          UI.showToast(`Выбрана озвучка: ${track?.label || "Оригинальная"}`, "info");
         });
-      });
-
-      demoSampleEl?.addEventListener("change", () => {
-        activeDemoIdx = Number(demoSampleEl.value);
-        mountActivePlayer(samples[activeDemoIdx], true);
       });
 
       document.getElementById("p-trailer-btn")?.addEventListener("click", () => {
         video.pause();
         UI.openTrailerModal(item.title, trailerKey);
-      });
-      document.getElementById("p-back-info-btn")?.addEventListener("click", () => {
-        video.pause();
-        renderUnavailableState();
       });
 
       function toggleFullscreen() {
@@ -471,17 +497,44 @@ window.GadCinema.Player = (function () {
         clearTimeout(hideControlsTimer);
         document.removeEventListener("keydown", onKeyDown);
         video.pause();
+        if (shakaPlayer) shakaPlayer.destroy().catch((err) => console.warn("[GadCinema Player] Stream cleanup failed:", err));
       };
+
+      if (spec.manifestUrl) {
+        loadShakaPlayer().then(async (shaka) => {
+          shaka.polyfill.installAll();
+          if (!shaka.Player.isBrowserSupported()) throw new Error("Adaptive video is not supported in this browser");
+          const instance = new shaka.Player();
+          await instance.attach(video);
+          if (!container.contains(video)) {
+            await instance.destroy();
+            return;
+          }
+          shakaPlayer = instance;
+          instance.addEventListener("error", (event) => {
+            if (unavailableRendered) return;
+            unavailableRendered = true;
+            console.warn("[GadCinema Player] Adaptive stream failed:", event.detail);
+            destroy();
+            renderUnavailableState();
+          });
+          await instance.load(spec.manifestUrl);
+        }).catch((error) => {
+          if (unavailableRendered || !container.contains(video)) return;
+          unavailableRendered = true;
+          console.warn("[GadCinema Player] Adaptive stream unavailable:", error);
+          destroy();
+          renderUnavailableState();
+        });
+      }
     }
 
-    if (customConfig) {
-      mountActivePlayer(customConfig, false);
-    } else if (autoLaunchDemo) {
-      mountActivePlayer(samples[activeDemoIdx], true);
+    if (sourceSpec) {
+      mountActivePlayer(sourceSpec);
     } else {
       renderUnavailableState();
     }
   }
 
-  return { mount, destroy };
+  return { mount, destroy, resolveSourceForTitle };
 })();

@@ -166,57 +166,84 @@ window.GadCinema.Search = (function () {
 
     if (!query) return;
 
-    const { results } = await API.searchMulti(query, 1);
     const contentEl = document.getElementById("search-page-content");
     if (!contentEl) return;
 
-    if (!results.length) {
-      contentEl.innerHTML = `
-        <div class="empty-state glass-panel">
-          <h3>Ничего не найдено</h3>
-          <p>По запросу «${UI.escapeHtml(query)}» не найдено фильмов, сериалов или персон. Проверьте написание или попробуйте английское название.</p>
-          <a href="#/catalog" class="btn btn-gold">Перейти в каталог</a>
+    let page = 1;
+    let totalPages = 1;
+    let totalResults = 0;
+    let results = [];
+    let loading = false;
+
+    async function loadPage(append) {
+      if (loading || !contentEl.isConnected) return;
+      loading = true;
+      if (!append) contentEl.innerHTML = `<div class="media-grid">${UI.renderSkeletonCards(8)}</div>`;
+      const response = await API.searchMulti(query, page);
+      if (!contentEl.isConnected) return;
+      totalPages = response.totalPages;
+      totalResults = response.totalResults;
+      results = API.dedupeItems(append ? [...results, ...response.results] : response.results);
+
+      if (!results.length) {
+        contentEl.innerHTML = `
+          <div class="empty-state glass-panel">
+            <h3>Ничего не найдено</h3>
+            <p>По запросу «${UI.escapeHtml(query)}» не найдено фильмов, сериалов или персон. Проверьте написание или попробуйте английское название.</p>
+            <a href="#/catalog" class="btn btn-gold">Перейти в каталог</a>
+          </div>`;
+        loading = false;
+        return;
+      }
+
+      const people = results.filter((item) => item.mediaType === "person");
+      const media = results.filter((item) => item.mediaType !== "person");
+      let html = `<p class="catalog-status-row">Найдено: ${Number(totalResults).toLocaleString("ru-RU")} • показано ${results.length}</p>`;
+      if (people.length) {
+        html += `
+          <section style="margin-bottom:32px;">
+            <h2 class="section-heading">Актёры и режиссёры</h2>
+            <div class="cast-track">
+              ${people.map((person) => {
+                const photo = person.profilePath ? API.getImageUrl(person.profilePath, "w300") : UI.buildPosterFallbackSvg(person.name, "", "", true);
+                const fallback = UI.buildPosterFallbackSvg(person.name, "", "", true);
+                return `
+                  <a href="#/person/${person.id}" class="cast-card">
+                    <img class="cast-photo" src="${UI.escapeHtml(photo)}" alt="${UI.escapeHtml(person.name)}" loading="lazy" onerror="this.onerror=null;this.src='${UI.escapeHtml(fallback)}';" />
+                    <div class="cast-info">
+                      <div class="cast-name">${UI.escapeHtml(person.name)}</div>
+                      <div class="cast-role">${person.department === "Directing" ? "Режиссёр" : "Актёр"}</div>
+                    </div>
+                  </a>`;
+              }).join("")}
+            </div>
+          </section>`;
+      }
+      if (media.length) {
+        html += `
+          <section>
+            <h2 class="section-heading">Фильмы и сериалы (${media.length})</h2>
+            <div class="media-grid" id="search-media-grid">${media.map(UI.renderMediaCard).join("")}</div>
+          </section>`;
+      }
+      html += `
+        <div class="load-more-wrap">
+          <button type="button" class="btn btn-lg btn-gold" id="search-load-more" ${page >= totalPages ? "hidden" : ""}>
+            Загрузить ещё (стр. ${page + 1} из ${totalPages})
+          </button>
         </div>`;
-      return;
+      contentEl.innerHTML = html;
+      UI.bindCardClicks(contentEl);
+      contentEl.querySelector("#search-load-more")?.addEventListener("click", async (event) => {
+        page += 1;
+        event.currentTarget.disabled = true;
+        event.currentTarget.textContent = "Загрузка...";
+        await loadPage(true);
+      });
+      loading = false;
     }
 
-    const people = results.filter((r) => r.mediaType === "person");
-    const media = results.filter((r) => r.mediaType !== "person");
-
-    let html = "";
-    if (people.length) {
-      html += `
-        <section style="margin-bottom:32px;">
-          <h2 class="section-heading">Актёры и режиссёры</h2>
-          <div class="cast-track">
-            ${people.map((p) => {
-              const photo = p.profilePath ? API.getImageUrl(p.profilePath, "w300") : UI.buildPosterFallbackSvg(p.name, "", "", true);
-              const fb = UI.buildPosterFallbackSvg(p.name, "", "", true);
-              return `
-                <a href="#/person/${p.id}" class="cast-card">
-                  <img class="cast-photo" src="${UI.escapeHtml(photo)}" alt="${UI.escapeHtml(p.name)}" loading="lazy" onerror="this.onerror=null;this.src='${UI.escapeHtml(fb)}';" />
-                  <div class="cast-info">
-                    <div class="cast-name">${UI.escapeHtml(p.name)}</div>
-                    <div class="cast-role">${p.department === "Directing" ? "Режиссёр" : "Актёр"}</div>
-                  </div>
-                </a>`;
-            }).join("")}
-          </div>
-        </section>`;
-    }
-
-    if (media.length) {
-      html += `
-        <section>
-          <h2 class="section-heading">Фильмы и сериалы (${media.length})</h2>
-          <div class="media-grid" id="search-media-grid">
-            ${media.map(UI.renderMediaCard).join("")}
-          </div>
-        </section>`;
-    }
-
-    contentEl.innerHTML = html;
-    UI.bindCardClicks(contentEl);
+    await loadPage(false);
   }
 
   return { init, renderSearchPage };

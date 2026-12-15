@@ -119,8 +119,8 @@ window.GadCinema.Roulette = (function () {
     }
 
     try {
-      // Pick random page (1..4 in live mode, 1 in demo mode)
-      const randomPage = API.hasLiveCredentials() ? Math.floor(Math.random() * 4) + 1 : 1;
+      await API.loadPublicConfig();
+      const randomPage = API.getPublicConfig().tmdbAvailable ? Math.floor(Math.random() * 4) + 1 : 1;
       let res = await API.fetchCatalog({
         type,
         genre: genreParam,

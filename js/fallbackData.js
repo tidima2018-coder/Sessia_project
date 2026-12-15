@@ -2,7 +2,7 @@
    GadCinema — Verified Real-Metadata Demo Catalog (Offline / No-Key Fallback)
    Contains real TMDB IDs, real titles (RU/EN), real release dates, genres,
    actors, directors, seasons/episodes, and official YouTube trailer keys.
-   Used automatically when TMDB API key is not yet entered or network fails.
+   Used automatically when the server or network is unavailable.
    ========================================================================== */
 window.GadCinema = window.GadCinema || {};
 
@@ -732,29 +732,39 @@ window.GadCinema.FallbackData = (function () {
     };
   }
 
-  function getShelfItems(shelf) {
-    let list = TITLES.slice();
-    if (shelf.mediaType === "tv") {
-      list = list.filter((t) => t.mediaType === "tv");
-    } else {
-      list = list.filter((t) => t.mediaType === "movie");
-    }
+  function dedupeList(items) {
+    const seen = new Set();
+    return items.filter((item) => {
+      const k = `${item.mediaType}:${item.id}`;
+      if (seen.has(k)) return false;
+      seen.add(k);
+      return true;
+    });
+  }
 
-    if (shelf.id === "new-releases") {
+  function getShelfItems(shelf) {
+    let list = TITLES.filter((t) => t.mediaType === shelf.mediaType);
+
+    if (shelf.id === "now-playing" || shelf.id === "upcoming" || shelf.id === "new-releases") {
       list.sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || ""));
     } else if (shelf.id === "top-rated") {
+      list.sort((a, b) => b.voteAverage - a.voteAverage);
+    } else if (shelf.id === "era-2020s") {
+      list = list.filter((t) => (t.releaseDate || "") >= "2020-01-01");
+      list.sort((a, b) => b.popularity - a.popularity);
+    } else if (shelf.id === "era-2000s") {
+      list = list.filter((t) => (t.releaseDate || "") >= "2000-01-01" && (t.releaseDate || "") <= "2009-12-31");
       list.sort((a, b) => b.voteAverage - a.voteAverage);
     } else if (shelf.personId) {
       list = list.filter((t) => (t.castIds || []).includes(shelf.personId));
     } else if (shelf.params?.with_genres) {
       const gid = Number(shelf.params.with_genres);
-      const filtered = list.filter((t) => t.genreIds.includes(gid));
-      list = filtered.length ? filtered : list;
+      list = list.filter((t) => t.genreIds.includes(gid));
     } else {
       list.sort((a, b) => b.popularity - a.popularity);
     }
 
-    return list.map(toCard);
+    return dedupeList(list).map(toCard);
   }
 
   function getCatalog(filters = {}) {
@@ -820,7 +830,8 @@ window.GadCinema.FallbackData = (function () {
 
   function getDetail(mediaType, id) {
     const numId = Number(id);
-    const t = TITLES.find((item) => item.id === numId && item.mediaType === mediaType) || TITLES.find((item) => item.id === numId);
+    // Strict match on BOTH mediaType and id so a movie ID never resolves to a TV series (and vice versa)
+    const t = TITLES.find((item) => item.id === numId && item.mediaType === mediaType);
     if (!t) return null;
 
     const genres = t.genreIds.map((gid) => ({

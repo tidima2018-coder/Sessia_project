@@ -126,7 +126,7 @@ window.GadCinema.Home = (function () {
       return;
     }
 
-    listEl.innerHTML = items.slice(0, 12).map(UI.renderKinogoCard).join("");
+    listEl.innerHTML = items.slice(0, 15).map(UI.renderKinogoCard).join("");
   }
 
   async function selectKinogoCategory(shelfId) {
@@ -253,22 +253,19 @@ window.GadCinema.Home = (function () {
       btn.addEventListener("click", () => selectKinogoCategory(btn.dataset.shelfId));
     });
 
-    const firstBatch = shelves.slice(0, 4);
-    const firstResults = await Promise.all(firstBatch.map((s) => API.fetchShelf(s)));
-    firstBatch.forEach((shelf, idx) => {
-      shelfCache.set(shelf.id, firstResults[idx]);
-      mountShelf(shelf, firstResults[idx]);
-      if (idx === 0) renderHeroBanner(firstResults[0]);
-      if (shelf.id === activeCategoryId) renderKinogoFeed(shelf, firstResults[idx]);
-    });
-
-    const restShelves = shelves.slice(4);
-    const restResults = await Promise.all(restShelves.map((s) => API.fetchShelf(s)));
-    restShelves.forEach((shelf, idx) => {
-      shelfCache.set(shelf.id, restResults[idx]);
-      mountShelf(shelf, restResults[idx]);
-      if (shelf.id === activeCategoryId) renderKinogoFeed(shelf, restResults[idx]);
-    });
+    // Load shelves in batches of 4 so the page renders immediately without saturating connections
+    for (let i = 0; i < shelves.length; i += 4) {
+      if (!document.getElementById("home-shelves")) break;
+      const batch = shelves.slice(i, i + 4);
+      const results = await Promise.all(batch.map((s) => API.fetchShelf(s)));
+      batch.forEach((shelf, idx) => {
+        const items = API.dedupeItems(results[idx] || []);
+        shelfCache.set(shelf.id, items);
+        mountShelf(shelf, items);
+        if (i === 0 && idx === 0) renderHeroBanner(items);
+        if (shelf.id === activeCategoryId) renderKinogoFeed(shelf, items);
+      });
+    }
   }
 
   function destroy() {

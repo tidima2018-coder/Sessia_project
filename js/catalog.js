@@ -64,7 +64,7 @@ window.GadCinema.Catalog = (function () {
 
       state.totalPages = res.totalPages;
       state.totalResults = res.totalResults;
-      state.items = append ? [...state.items, ...res.results] : res.results;
+      state.items = append ? API.dedupeItems([...state.items, ...res.results]) : API.dedupeItems(res.results);
 
       if (grid) {
         if (!state.items.length) {
@@ -82,10 +82,7 @@ window.GadCinema.Catalog = (function () {
       }
 
       if (statusText) {
-        const totalLabel = res.isDemo
-          ? `${state.totalResults} тайтлов (демо-режим; подключите TMDB API для доступа к 10 000+ записей)`
-          : `${state.totalResults.toLocaleString("ru-RU")} доступных записей • показано ${state.items.length}`;
-        statusText.textContent = totalLabel;
+        statusText.textContent = `Найдено: ${state.totalResults.toLocaleString("ru-RU")} • показано ${state.items.length}`;
       }
 
       if (loadMoreBtn) {
@@ -146,7 +143,7 @@ window.GadCinema.Catalog = (function () {
       <div class="container page-enter">
         <div class="page-header">
           <h1 class="page-title display-title">Каталог кино и сериалов</h1>
-          <p class="page-subtitle">Гибкая фильтрация, сортировка и постраничная подгрузка из базы TMDB (поддержка 10 000+ записей).</p>
+          <p class="page-subtitle">Фильтруйте фильмы и сериалы по жанру, году и рейтингу. Результаты TMDB загружаются постепенно по страницам.</p>
         </div>
 
         <section class="filter-panel glass-panel" aria-label="Фильтры каталога">

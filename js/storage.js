@@ -1,8 +1,3 @@
-/* ==========================================================================
-   GadCinema — LocalStorage State Manager
-   Stores watch statuses, favorites, personal ratings, reviews, history,
-   user profile, TMDB API settings, and lightweight API cache.
-   ========================================================================== */
 window.GadCinema = window.GadCinema || {};
 
 window.GadCinema.Storage = (function () {
@@ -11,34 +6,23 @@ window.GadCinema.Storage = (function () {
     REVIEWS: "gadcinema_reviews_v1",
     HISTORY: "gadcinema_history_v1",
     PROGRESS: "gadcinema_player_progress_v1",
-    SETTINGS: "gadcinema_settings_v1",
     PROFILE: "gadcinema_profile_v1",
     API_CACHE: "gadcinema_api_cache_v1"
   };
 
-  const DEFAULT_SETTINGS = {
-    tmdbApiKey: "",
-    tmdbReadToken: "",
-    tmdbProxyBase: "",
-    language: "ru-RU",
-    autoplayDemoVideo: false,
-    bannerDismissed: false
-  };
-
   const DEFAULT_PROFILE = {
     name: "Зритель GadCinema",
-    country: "Россия",
-    favoriteGenre: "Фантастика"
+    avatarUrl: "",
+    favoriteGenre: "Фантастика",
+    bio: ""
   };
 
   function safeRead(key, fallback) {
     try {
       const raw = localStorage.getItem(key);
-      if (!raw) return typeof fallback === "object" && fallback !== null ? structuredClone(fallback) : fallback;
-      const parsed = JSON.parse(raw);
-      return parsed ?? fallback;
+      return raw ? (JSON.parse(raw) ?? fallback) : JSON.parse(JSON.stringify(fallback));
     } catch {
-      return typeof fallback === "object" && fallback !== null ? structuredClone(fallback) : fallback;
+      return JSON.parse(JSON.stringify(fallback));
     }
   }
 
@@ -46,40 +30,22 @@ window.GadCinema.Storage = (function () {
     try {
       localStorage.setItem(key, JSON.stringify(value));
       return true;
-    } catch (err) {
-      console.warn("[GadCinema Storage] Write failed:", err);
+    } catch (error) {
+      console.warn("[GadCinema Storage] Write failed:", error);
       return false;
     }
   }
 
   function mediaKey(mediaType, id) {
-    return `${mediaType}:${id}`;
-  }
-
-  // ---- Collection (Status + Favorite + Personal Rating + Cached Card Snapshot) ----
-  function getCollectionMap() {
-    return safeRead(KEYS.COLLECTION, {});
-  }
-
-  function getItemState(mediaType, id) {
-    const map = getCollectionMap();
-    return map[mediaKey(mediaType, id)] || {
-      key: mediaKey(mediaType, id),
-      id: Number(id),
-      mediaType,
-      status: "none",
-      favorite: false,
-      personalRating: 0,
-      updatedAt: null,
-      snapshot: null
-    };
+    return `${mediaType === "tv" ? "tv" : "movie"}:${Number(id)}`;
   }
 
   function normalizeSnapshot(item) {
     if (!item) return null;
+    const mediaType = item.mediaType || item.media_type || (item.name && !item.title ? "tv" : "movie");
     return {
       id: Number(item.id),
-      mediaType: item.mediaType || item.media_type || (item.name && !item.title ? "tv" : "movie"),
+      mediaType,
       title: item.title || item.name || "Без названия",
       originalTitle: item.originalTitle || item.original_title || item.original_name || "",
       posterPath: item.posterPath || item.poster_path || "",
@@ -94,27 +60,40 @@ window.GadCinema.Storage = (function () {
     };
   }
 
+  function getCollectionMap() {
+    return safeRead(KEYS.COLLECTION, {});
+  }
+
+  function getItemState(mediaType, id) {
+    const key = mediaKey(mediaType, id);
+    return getCollectionMap()[key] || {
+      key,
+      id: Number(id),
+      mediaType,
+      status: "none",
+      favorite: false,
+      personalRating: 0,
+      updatedAt: null,
+      snapshot: null
+    };
+  }
+
   function upsertItemState(mediaType, id, patch, snapshotItem) {
     const map = getCollectionMap();
     const key = mediaKey(mediaType, id);
-    const current = getItemState(mediaType, id);
+    const current = map[key] || getItemState(mediaType, id);
     const next = {
       ...current,
       ...patch,
       key,
       id: Number(id),
-      mediaType,
+      mediaType: mediaType === "tv" ? "tv" : "movie",
       updatedAt: Date.now(),
       snapshot: snapshotItem ? normalizeSnapshot(snapshotItem) : current.snapshot
     };
-
-    // Keep entry if it has any active status, favorite, or personal rating
-    if (next.status === "none" && !next.favorite && (!next.personalRating || next.personalRating <= 0)) {
-      delete map[key];
-    } else {
-      map[key] = next;
-    }
-
+    const isEmpty = next.status === "none" && !next.favorite && !next.personalRating;
+    if (isEmpty) delete map[key];
+    else map[key] = next;
     safeWrite(KEYS.COLLECTION, map);
     window.dispatchEvent(new CustomEvent("gadcinema:collection-updated"));
     return next;
@@ -122,41 +101,26 @@ window.GadCinema.Storage = (function () {
 
   function setWatchStatus(mediaType, id, status, snapshotItem) {
     const valid = ["planned", "watching", "watched", "dropped", "none"];
-    const nextStatus = valid.includes(status) ? status : "none";
-    return upsertItemState(mediaType, id, { status: nextStatus }, snapshotItem);
+    return upsertItemState(mediaType, id, { status: valid.includes(status) ? status : "none" }, snapshotItem);
   }
 
   function toggleFavorite(mediaType, id, snapshotItem) {
-    const current = getItemState(mediaType, id);
-    return upsertItemState(mediaType, id, { favorite: !current.favorite }, snapshotItem);
+    return upsertItemState(mediaType, id, { favorite: !getItemState(mediaType, id).favorite }, snapshotItem);
   }
 
   function setPersonalRating(mediaType, id, rating, snapshotItem) {
-    const num = Math.max(0, Math.min(5, Number(rating) || 0));
-    return upsertItemState(mediaType, id, { personalRating: num }, snapshotItem);
+    return upsertItemState(mediaType, id, { personalRating: Math.max(0, Math.min(5, Number(rating) || 0)) }, snapshotItem);
   }
 
   function removeFromCollection(mediaType, id, mode = "all") {
-    const current = getItemState(mediaType, id);
-    if (mode === "favorites") {
-      return upsertItemState(mediaType, id, { favorite: false });
-    }
-    if (mode === "status") {
-      return upsertItemState(mediaType, id, { status: "none" });
-    }
+    if (mode === "favorites") return upsertItemState(mediaType, id, { favorite: false });
+    if (mode === "status") return upsertItemState(mediaType, id, { status: "none" });
     return upsertItemState(mediaType, id, { status: "none", favorite: false, personalRating: 0 });
   }
 
   function getCollectionCounts() {
     const values = Object.values(getCollectionMap());
-    const counts = {
-      planned: 0,
-      watching: 0,
-      watched: 0,
-      dropped: 0,
-      favorites: 0,
-      totalUnique: values.length
-    };
+    const counts = { planned: 0, watching: 0, watched: 0, dropped: 0, favorites: 0, totalUnique: values.length };
     for (const entry of values) {
       if (entry.status && counts[entry.status] !== undefined) counts[entry.status] += 1;
       if (entry.favorite) counts.favorites += 1;
@@ -166,24 +130,18 @@ window.GadCinema.Storage = (function () {
 
   function getCollectionByTab(tab) {
     const values = Object.values(getCollectionMap());
-    if (tab === "favorites") {
-      return values.filter((item) => item.favorite);
-    }
-    return values.filter((item) => item.status === tab);
+    return tab === "favorites" ? values.filter((item) => item.favorite) : values.filter((item) => item.status === tab);
   }
 
-  // ---- Reviews ----
-  function getUserReviews(mediaType, id) {
-    const all = safeRead(KEYS.REVIEWS, {});
-    return all[mediaKey(mediaType, id)] || [];
+  function getLocalReviews(mediaType, id) {
+    return safeRead(KEYS.REVIEWS, {})[mediaKey(mediaType, id)] || [];
   }
 
-  function addUserReview(mediaType, id, review) {
+  function addLocalReview(mediaType, id, review) {
     const all = safeRead(KEYS.REVIEWS, {});
     const key = mediaKey(mediaType, id);
-    const list = all[key] || [];
     const entry = {
-      id: `usr_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
+      id: `loc_${Date.now()}_${Math.random().toString(36).slice(2, 7)}`,
       author: (review.author || "Гость").trim(),
       rating: Math.max(1, Math.min(5, Number(review.rating) || 5)),
       text: (review.text || "").trim(),
@@ -191,35 +149,29 @@ window.GadCinema.Storage = (function () {
       createdAt: new Date().toISOString(),
       isUser: true
     };
-    all[key] = [entry, ...list];
+    all[key] = [entry, ...(all[key] || [])];
     safeWrite(KEYS.REVIEWS, all);
     return entry;
   }
 
-  function deleteUserReview(mediaType, id, reviewId) {
+  function deleteLocalReview(mediaType, id, reviewId) {
     const all = safeRead(KEYS.REVIEWS, {});
     const key = mediaKey(mediaType, id);
-    all[key] = (all[key] || []).filter((r) => r.id !== reviewId);
+    all[key] = (all[key] || []).filter((review) => review.id !== reviewId);
     safeWrite(KEYS.REVIEWS, all);
     return all[key];
   }
 
-  function getTotalUserReviewsCount() {
-    const all = safeRead(KEYS.REVIEWS, {});
-    return Object.values(all).reduce((acc, arr) => acc + (Array.isArray(arr) ? arr.length : 0), 0);
-  }
-
-  // ---- Watch History & Playback Progress ----
   function getHistory() {
     return safeRead(KEYS.HISTORY, []);
   }
 
   function addToHistory(item) {
-    const snap = normalizeSnapshot(item);
-    if (!snap) return;
-    const list = getHistory().filter((h) => !(h.id === snap.id && h.mediaType === snap.mediaType));
-    list.unshift({ ...snap, viewedAt: Date.now() });
-    safeWrite(KEYS.HISTORY, list.slice(0, 30));
+    const snapshot = normalizeSnapshot(item);
+    if (!snapshot) return;
+    const history = getHistory().filter((entry) => !(entry.id === snapshot.id && entry.mediaType === snapshot.mediaType));
+    history.unshift({ ...snapshot, viewedAt: Date.now() });
+    safeWrite(KEYS.HISTORY, history.slice(0, 30));
   }
 
   function clearHistory() {
@@ -227,75 +179,57 @@ window.GadCinema.Storage = (function () {
   }
 
   function getPlaybackProgress(sourceKey) {
-    const map = safeRead(KEYS.PROGRESS, {});
-    return Number(map[sourceKey] || 0);
+    return Number(safeRead(KEYS.PROGRESS, {})[sourceKey] || 0);
   }
 
   function savePlaybackProgress(sourceKey, seconds) {
-    const map = safeRead(KEYS.PROGRESS, {});
-    map[sourceKey] = Math.floor(seconds);
-    safeWrite(KEYS.PROGRESS, map);
-  }
-
-  // ---- Settings & Profile ----
-  function getSettings() {
-    return { ...DEFAULT_SETTINGS, ...safeRead(KEYS.SETTINGS, {}) };
-  }
-
-  function saveSettings(patch) {
-    const next = { ...getSettings(), ...patch };
-    safeWrite(KEYS.SETTINGS, next);
-    window.dispatchEvent(new CustomEvent("gadcinema:settings-updated", { detail: next }));
-    return next;
+    const progress = safeRead(KEYS.PROGRESS, {});
+    progress[sourceKey] = Math.floor(seconds);
+    safeWrite(KEYS.PROGRESS, progress);
   }
 
   function getProfile() {
     return { ...DEFAULT_PROFILE, ...safeRead(KEYS.PROFILE, {}) };
   }
 
-  function saveProfile(patch) {
-    const next = { ...getProfile(), ...patch };
-    safeWrite(KEYS.PROFILE, next);
-    return next;
+  async function saveProfile(patch) {
+    const profile = { ...getProfile(), ...patch };
+    safeWrite(KEYS.PROFILE, profile);
+    return profile;
   }
 
-  // ---- API Cache (session-friendly TTL in localStorage, bounded size) ----
-  function getCachedApi(cacheKey) {
+  function getCachedApi(cacheKey, allowExpired = false) {
     const cache = safeRead(KEYS.API_CACHE, {});
-    const item = cache[cacheKey];
-    if (!item) return null;
-    if (Date.now() > item.expiresAt) {
+    const entry = cache[cacheKey];
+    if (!entry) return null;
+    if (Date.now() > entry.expiresAt && !allowExpired) {
       delete cache[cacheKey];
       safeWrite(KEYS.API_CACHE, cache);
       return null;
     }
-    return item.data;
+    return entry.data;
   }
 
   function setCachedApi(cacheKey, data, ttlMs = 15 * 60 * 1000) {
     const cache = safeRead(KEYS.API_CACHE, {});
-    const keys = Object.keys(cache);
-    if (keys.length > 80) {
-      // Evict oldest 25 entries
-      keys.sort((a, b) => (cache[a].expiresAt || 0) - (cache[b].expiresAt || 0));
-      for (let i = 0; i < 25; i++) delete cache[keys[i]];
+    cache[cacheKey] = { expiresAt: Date.now() + ttlMs, data };
+    let keys = Object.keys(cache);
+    keys.sort((a, b) => (cache[a].expiresAt || 0) - (cache[b].expiresAt || 0));
+    while (keys.length > 45 || JSON.stringify(cache).length > 1500000) {
+      delete cache[keys.shift()];
     }
-    cache[cacheKey] = {
-      expiresAt: Date.now() + ttlMs,
-      data
-    };
     safeWrite(KEYS.API_CACHE, cache);
   }
 
-  function clearApiCache() {
-    localStorage.removeItem(KEYS.API_CACHE);
+  function getTotalUserReviewsCount() {
+    return Object.values(safeRead(KEYS.REVIEWS, {}))
+      .reduce((count, reviews) => count + (Array.isArray(reviews) ? reviews.length : 0), 0);
   }
 
   function resetAllUserData() {
-    localStorage.removeItem(KEYS.COLLECTION);
-    localStorage.removeItem(KEYS.REVIEWS);
-    localStorage.removeItem(KEYS.HISTORY);
-    localStorage.removeItem(KEYS.PROGRESS);
+    [KEYS.COLLECTION, KEYS.REVIEWS, KEYS.HISTORY, KEYS.PROGRESS, KEYS.PROFILE].forEach((key) => {
+      localStorage.removeItem(key);
+    });
     window.dispatchEvent(new CustomEvent("gadcinema:collection-updated"));
   }
 
@@ -308,22 +242,19 @@ window.GadCinema.Storage = (function () {
     removeFromCollection,
     getCollectionCounts,
     getCollectionByTab,
-    getUserReviews,
-    addUserReview,
-    deleteUserReview,
+    getLocalReviews,
+    addLocalReview,
+    deleteLocalReview,
     getTotalUserReviewsCount,
     getHistory,
     addToHistory,
     clearHistory,
     getPlaybackProgress,
     savePlaybackProgress,
-    getSettings,
-    saveSettings,
     getProfile,
     saveProfile,
     getCachedApi,
     setCachedApi,
-    clearApiCache,
     resetAllUserData
   };
 })();

@@ -316,7 +316,7 @@ window.GadCinema.UI = (function () {
     const html = `
       <div class="trailer-frame-wrap">
         <iframe
-          src="https://www.youtube.com/embed/${escapeHtml(youtubeKey)}?autoplay=1&rel=0"
+          src="https://www.youtube.com/embed/${encodeURIComponent(youtubeKey)}?autoplay=1&rel=0"
           title="${escapeHtml(title)} — Трейлер"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowfullscreen
@@ -324,91 +324,6 @@ window.GadCinema.UI = (function () {
       </div>
     `;
     openModal(`${title} — Трейлер`, html, { wide: true });
-  }
-
-  function openSettingsModal() {
-    const s = Storage.getSettings();
-    const html = `
-      <div class="modal-form-stack">
-        <div class="modal-note">
-          <strong>Подключение TMDB API:</strong> введите ваш API Key (v3) или Bearer Read Access Token с сайта
-          <a href="https://www.themoviedb.org/settings/api" target="_blank" rel="noopener" class="fact-link">themoviedb.org</a>.
-          Ключ сохраняется только локально в вашем браузере (LocalStorage) и не хранится в коде репозитория.
-        </div>
-
-        <div class="filter-group">
-          <label class="filter-label" for="set-tmdb-key">TMDB API Key (v3 auth)</label>
-          <input type="password" id="set-tmdb-key" class="form-control" value="${escapeHtml(s.tmdbApiKey)}" placeholder="Например: a1b2c3d4e5f6..." />
-        </div>
-
-        <div class="filter-group">
-          <label class="filter-label" for="set-tmdb-token">или TMDB Read Access Token (Bearer)</label>
-          <input type="password" id="set-tmdb-token" class="form-control" value="${escapeHtml(s.tmdbReadToken)}" placeholder="eyJhbGciOiJIUzI1NiJ9..." />
-        </div>
-
-        <div class="filter-group">
-          <label class="filter-label" for="set-tmdb-proxy">Прокси-URL TMDB (необязательно, если API блокируется сетью)</label>
-          <input type="url" id="set-tmdb-proxy" class="form-control" value="${escapeHtml(s.tmdbProxyBase)}" placeholder="По умолчанию: https://api.themoviedb.org" />
-        </div>
-
-        <div class="filter-group">
-          <label class="filter-label" for="set-lang">Язык каталога</label>
-          <select id="set-lang" class="form-control">
-            <option value="ru-RU" ${s.language === "ru-RU" ? "selected" : ""}>Русский (ru-RU)</option>
-            <option value="en-US" ${s.language === "en-US" ? "selected" : ""}>English (en-US)</option>
-          </select>
-        </div>
-
-        <div style="display:flex; flex-wrap:wrap; gap:10px; justify-content:space-between; margin-top:6px;">
-          <div style="display:flex; gap:8px; flex-wrap:wrap;">
-            <button type="button" class="btn btn-gold" id="save-settings-btn">Сохранить и применить</button>
-            <button type="button" class="btn btn-glass" id="test-tmdb-btn">Проверить соединение</button>
-          </div>
-          <button type="button" class="btn btn-ghost" id="clear-cache-btn">Очистить кэш API</button>
-        </div>
-        <div id="tmdb-test-status" style="font-size:0.86rem; color:var(--text-secondary);"></div>
-      </div>
-    `;
-    openModal("Настройки GadCinema и TMDB API", html);
-
-    document.getElementById("test-tmdb-btn")?.addEventListener("click", async () => {
-      const statusEl = document.getElementById("tmdb-test-status");
-      const apiKey = document.getElementById("set-tmdb-key").value.trim();
-      const readToken = document.getElementById("set-tmdb-token").value.trim();
-      const proxyBase = document.getElementById("set-tmdb-proxy").value.trim();
-      if (!apiKey && !readToken) {
-        statusEl.textContent = "Введите API Key или Read Access Token для проверки.";
-        return;
-      }
-      statusEl.textContent = "Проверка соединения с TMDB API...";
-      try {
-        await API.testConnection({ tmdbApiKey: apiKey, tmdbReadToken: readToken, tmdbProxyBase: proxyBase });
-        statusEl.style.color = "var(--accent-success)";
-        statusEl.textContent = "Соединение с TMDB API успешно установлено!";
-      } catch (err) {
-        statusEl.style.color = "var(--accent-danger)";
-        statusEl.textContent = `Ошибка подключения (${err.message}). Проверьте ключ или сеть/прокси.`;
-      }
-    });
-
-    document.getElementById("save-settings-btn")?.addEventListener("click", () => {
-      Storage.saveSettings({
-        tmdbApiKey: document.getElementById("set-tmdb-key").value.trim(),
-        tmdbReadToken: document.getElementById("set-tmdb-token").value.trim(),
-        tmdbProxyBase: document.getElementById("set-tmdb-proxy").value.trim(),
-        language: document.getElementById("set-lang").value,
-        bannerDismissed: false
-      });
-      Storage.clearApiCache();
-      closeModal();
-      showToast("Настройки сохранены. Обновление каталога...", "success");
-      window.GadCinema.Router.refreshCurrent();
-    });
-
-    document.getElementById("clear-cache-btn")?.addEventListener("click", () => {
-      Storage.clearApiCache();
-      showToast("Кэш TMDB API очищен.", "success");
-    });
   }
 
   function openProfileModal() {
@@ -431,6 +346,7 @@ window.GadCinema.UI = (function () {
 
     const html = `
       <div class="modal-form-stack">
+        <p class="review-meta">Профиль, коллекция, история и прогресс просмотра сохраняются только в LocalStorage этого браузера.</p>
         <div class="detail-facts-grid glass-panel" style="margin-bottom:4px;">
           <div class="fact-item"><span>В коллекции</span><strong>${counts.totalUnique} тайтлов</strong></div>
           <div class="fact-item"><span>Просмотрено</span><strong>${counts.watched}</strong></div>
@@ -442,6 +358,7 @@ window.GadCinema.UI = (function () {
           <label class="filter-label" for="prof-name">Имя в профиле и отзывах</label>
           <input type="text" id="prof-name" class="form-control" value="${escapeHtml(profile.name)}" />
         </div>
+        <div class="filter-group"><label class="filter-label" for="prof-avatar">Ссылка на аватар</label><input type="url" id="prof-avatar" class="form-control" value="${escapeHtml(profile.avatarUrl || "")}" placeholder="https://…" /></div>
         <div class="filter-group">
           <label class="filter-label" for="prof-genre">Любимый жанр</label>
           <input type="text" id="prof-genre" class="form-control" value="${escapeHtml(profile.favoriteGenre)}" />
@@ -466,6 +383,7 @@ window.GadCinema.UI = (function () {
     document.getElementById("save-profile-btn")?.addEventListener("click", () => {
       Storage.saveProfile({
         name: document.getElementById("prof-name").value.trim() || "Зритель GadCinema",
+        avatarUrl: document.getElementById("prof-avatar").value.trim(),
         favoriteGenre: document.getElementById("prof-genre").value.trim() || "Кино"
       });
       closeModal();
@@ -506,7 +424,7 @@ window.GadCinema.UI = (function () {
     openModal,
     closeModal,
     openTrailerModal,
-    openSettingsModal,
+
     openProfileModal
   };
 })();
