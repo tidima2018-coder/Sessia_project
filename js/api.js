@@ -277,7 +277,11 @@ window.GadCinema.API = (function () {
         }
       }
       const detail = normalizeItem(data, safeType);
-      if (!detail.videos?.results?.length) {
+      const hasOfficialVideo = (detail.videos?.results || []).some((video) =>
+        video?.site === "YouTube" && video.key && video.official === true &&
+        ["Trailer", "Teaser", "Clip", "Featurette"].includes(video.type)
+      );
+      if (!hasOfficialVideo) {
         detail.videos = { results: await fetchTitleVideos(safeType, numId) };
       }
       return detail;
@@ -306,8 +310,64 @@ window.GadCinema.API = (function () {
     const numId = Number(id);
     if (!Number.isInteger(numId) || numId <= 0) return [];
     try {
-      const data = await request(`${mediaType}/${numId}/videos`);
-      return (data.results || []).filter((video) => video && video.site === "YouTube" && video.key && video.type === "Trailer");
+      const data = await request(`${mediaType}/${numId}/videos`, { language: "en-US" });
+      const supportedTypes = new Set(["Trailer", "Teaser", "Clip", "Featurette"]);
+      return (data.results || []).filter((video) =>
+        video && video.site === "YouTube" && video.key && video.official === true && supportedTypes.has(video.type)
+      );
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchTitleImages(mediaType, id) {
+    if (mediaType !== "movie" && mediaType !== "tv") return [];
+    const numId = Number(id);
+    if (!Number.isInteger(numId) || numId <= 0) return [];
+    try {
+      const data = await request(`${mediaType}/${numId}/images`, { include_image_language: "en,null" });
+      return (data.backdrops || [])
+        .filter((image) => image?.file_path)
+        .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.width || 0) - (a.width || 0))
+        .slice(0, 24)
+        .map((image) => ({
+          filePath: image.file_path,
+          width: Number(image.width || 0),
+          height: Number(image.height || 0),
+          voteAverage: Number(image.vote_average || 0),
+          aspectRatio: Number(image.aspect_ratio || 0),
+          language: image.iso_639_1 || null,
+          source: "title"
+        }));
+    } catch {
+      return [];
+    }
+  }
+
+  async function fetchEpisodeImages(tvId, seasonNumber, episodeNumber) {
+    const numId = Number(tvId);
+    const numSeason = Number(seasonNumber);
+    const numEpisode = Number(episodeNumber);
+    if (![numId, numSeason, numEpisode].every(Number.isInteger) || numId <= 0 || numSeason < 0 || numEpisode <= 0) return [];
+    try {
+      const data = await request(`tv/${numId}/season/${numSeason}/episode/${numEpisode}/images`, {
+        include_image_language: "en,null"
+      });
+      return (data.stills || [])
+        .filter((image) => image?.file_path)
+        .sort((a, b) => (b.vote_average || 0) - (a.vote_average || 0) || (b.width || 0) - (a.width || 0))
+        .slice(0, 4)
+        .map((image) => ({
+          filePath: image.file_path,
+          width: Number(image.width || 0),
+          height: Number(image.height || 0),
+          voteAverage: Number(image.vote_average || 0),
+          aspectRatio: Number(image.aspect_ratio || 0),
+          language: image.iso_639_1 || null,
+          seasonNumber: numSeason,
+          episodeNumber: numEpisode,
+          source: "episode"
+        }));
     } catch {
       return [];
     }
@@ -344,6 +404,8 @@ window.GadCinema.API = (function () {
     searchMulti,
     fetchDetail,
     fetchTitleVideos,
+    fetchTitleImages,
+    fetchEpisodeImages,
     fetchSeasonEpisodes,
     fetchPerson
   };

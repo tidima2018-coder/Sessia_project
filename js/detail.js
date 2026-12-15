@@ -50,10 +50,52 @@ window.GadCinema.Detail = (function () {
   }
 
   function getTrailerKey(item) {
-    const videos = item.videos?.results || [];
-    const yt = videos.filter((v) => v.site === "YouTube");
-    const trailer = yt.find((v) => v.type === "Trailer" && v.official) || yt.find((v) => v.type === "Trailer");
+    const trailer = getVideoMoments(item).find((video) => video.type === "Trailer");
     return trailer ? trailer.key : "";
+  }
+
+  function getVideoMoments(item) {
+    const supportedTypes = new Set(["Trailer", "Teaser", "Clip", "Featurette"]);
+    const seen = new Set();
+    return (item.videos?.results || []).filter((video) => {
+      if (!video || video.site !== "YouTube" || !video.key || video.official !== true || !supportedTypes.has(video.type)) return false;
+      const key = `${video.site}:${video.key}`;
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    }).slice(0, 12);
+  }
+
+  function renderStillGallery(track, images, item) {
+    if (!track?.isConnected) return;
+    const uniqueImages = [...new Map(images.filter((image) => image?.filePath).map((image) => [image.filePath, image])).values()];
+    if (!uniqueImages.length) {
+      track.innerHTML = `<p class="media-gallery-empty">Кадры пока недоступны</p>`;
+      return;
+    }
+
+    track.innerHTML = uniqueImages.map((image) => {
+      const episodeCaption = image.source === "episode"
+        ? `Сезон ${image.seasonNumber}, серия ${image.episodeNumber}`
+        : item.mediaType === "tv" ? "Кадр из сериала" : "Кадр из фильма";
+      const caption = `${item.title} — ${episodeCaption}`;
+      return `
+        <button type="button" class="media-still-button" data-original="${UI.escapeHtml(API.getImageUrl(image.filePath, "original"))}" data-title="${UI.escapeHtml(caption)}" aria-label="Увеличить кадр: ${UI.escapeHtml(caption)}">
+          <img src="${UI.escapeHtml(API.getImageUrl(image.filePath, "w780"))}" alt="${UI.escapeHtml(caption)}" loading="lazy" decoding="async" />
+          <span>${UI.escapeHtml(episodeCaption)}</span>
+        </button>
+      `;
+    }).join("");
+
+    track.querySelectorAll(".media-still-button").forEach((button) => {
+      button.addEventListener("click", () => UI.openImageModal(button.dataset.title, button.dataset.original));
+      button.querySelector("img")?.addEventListener("error", () => {
+        button.remove();
+        if (!track.querySelector(".media-still-button")) {
+          track.innerHTML = `<p class="media-gallery-empty">Кадры пока недоступны</p>`;
+        }
+      }, { once: true });
+    });
   }
 
   async function render(root, params, { mediaType, id }) {
@@ -96,7 +138,11 @@ window.GadCinema.Detail = (function () {
     const crew = item.credits?.crew || [];
     const director = crew.find((c) => c.job === "Director") || crew.find((c) => c.department === "Directing");
     const writer = crew.find((c) => c.job === "Screenplay" || c.job === "Writer" || c.department === "Writing");
-    const cast = (item.credits?.cast || []).slice(0, 14);
+    const cast = (item.credits?.cast || []).filter((actor) => actor && actor.id && actor.name).slice(0, 14);
+    const mainCharacters = cast
+      .filter((actor) => typeof actor.character === "string" && actor.character.trim() && actor.character.trim() !== "Главная роль")
+      .slice(0, 6);
+    const videoMoments = getVideoMoments(item);
     const trailerKey = getTrailerKey(item);
     const audienceTags = buildAudienceTags(item);
     const curatedCols = buildCollectionsMatches(item);
@@ -165,7 +211,7 @@ window.GadCinema.Detail = (function () {
                   }
                 </div>
 
-                <p class="detail-overview">${UI.escapeHtml(item.overview || "Описание для этой записи в локальном каталоге не предоставлено.")}</p>
+                <p class="detail-overview">${UI.escapeHtml(item.overview?.trim() || "Информация временно недоступна.")}</p>
 
                 <div class="detail-cta-row">
                   <button type="button" class="btn btn-lg btn-gold" id="detail-watch-btn">
@@ -229,6 +275,45 @@ window.GadCinema.Detail = (function () {
                             <div class="cast-role">${UI.escapeHtml(actor.character || "Роль")}</div>
                           </div>
                         </a>`;
+                    }).join("")}
+                  </div>
+                </section>
+              `
+              : ""
+          }
+
+          <section class="detail-section" id="media-stills-section">
+            <h2 class="section-heading">${item.mediaType === "tv" ? "Кадры из сериала" : "Кадры из фильма"}</h2>
+            <div class="media-stills-track" id="media-stills-track" aria-live="polite">
+              <p class="media-gallery-empty">Загрузка кадров…</p>
+            </div>
+          </section>
+
+          ${
+            videoMoments.length
+              ? `
+                <section class="detail-section" id="video-moments-section">
+                  <h2 class="section-heading">Видео и моменты</h2>
+                  <div class="video-moments-grid" id="video-moments-grid">
+                    ${videoMoments.map((video) => {
+                      const typeLabel = {
+                        Trailer: "Трейлер",
+                        Teaser: "Тизер",
+                        Clip: "Фрагмент",
+                        Featurette: "О фильме"
+                      }[video.type] || "Видео";
+                      const videoTitle = video.name || `${item.title} — ${typeLabel}`;
+                      return `
+                        <button type="button" class="video-moment-card" data-video-key="${UI.escapeHtml(video.key)}" data-video-title="${UI.escapeHtml(videoTitle)}">
+                          <span class="video-moment-thumbnail">
+                            <img src="https://img.youtube.com/vi/${encodeURIComponent(video.key)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" />
+                            <span class="video-moment-play" aria-hidden="true">▶</span>
+                          </span>
+                          <span class="video-moment-info">
+                            <strong>${UI.escapeHtml(videoTitle)}</strong>
+                            <span>${typeLabel} · Официальное видео</span>
+                          </span>
+                        </button>`;
                     }).join("")}
                   </div>
                 </section>
@@ -305,6 +390,82 @@ window.GadCinema.Detail = (function () {
         </div>
       </div>
     `;
+
+    const stillTrack = document.getElementById("media-stills-track");
+    let stillImages = [];
+    let stillGalleryVisible = false;
+    let titleImagesRequested = false;
+    let pendingEpisodeBatch = null;
+    const requestedEpisodes = new Set();
+
+    function addStillImages(images) {
+      if (!stillTrack?.isConnected || !images.length) return;
+      const byPath = new Map(stillImages.map((image) => [image.filePath, image]));
+      images.forEach((image) => {
+        if (image?.filePath && !byPath.has(image.filePath)) byPath.set(image.filePath, image);
+      });
+      stillImages = [...byPath.values()];
+      renderStillGallery(stillTrack, stillImages, item);
+    }
+
+    async function loadTitleStillImages() {
+      if (titleImagesRequested || !stillGalleryVisible) return;
+      titleImagesRequested = true;
+      const images = await API.fetchTitleImages(item.mediaType, item.id);
+      const detailBackdrop = item.backdropPath
+        ? [{ filePath: item.backdropPath, source: "title" }]
+        : [];
+      if (images.length || detailBackdrop.length) addStillImages([...detailBackdrop, ...images]);
+      else if (!stillImages.length) renderStillGallery(stillTrack, [], item);
+    }
+
+    async function loadEpisodeStillImages(seasonNumber, episodes) {
+      if (!stillGalleryVisible) {
+        pendingEpisodeBatch = { seasonNumber, episodes };
+        return;
+      }
+      const selectedEpisodes = episodes.slice(0, 3).filter((episode) => {
+        const key = `${seasonNumber}:${episode.episode_number}`;
+        if (!episode.episode_number || requestedEpisodes.has(key)) return false;
+        requestedEpisodes.add(key);
+        return true;
+      });
+      const imageGroups = await Promise.all(selectedEpisodes.map((episode) =>
+        API.fetchEpisodeImages(item.id, seasonNumber, episode.episode_number)
+      ));
+      addStillImages(imageGroups.flat());
+    }
+
+    function revealStillGallery() {
+      if (stillGalleryVisible) return;
+      stillGalleryVisible = true;
+      void loadTitleStillImages();
+      if (pendingEpisodeBatch) {
+        const pending = pendingEpisodeBatch;
+        pendingEpisodeBatch = null;
+        void loadEpisodeStillImages(pending.seasonNumber, pending.episodes);
+      }
+    }
+
+    const stillSection = document.getElementById("media-stills-section");
+    if (stillSection && "IntersectionObserver" in window) {
+      const stillObserver = new IntersectionObserver((entries) => {
+        if (entries.some((entry) => entry.isIntersecting)) {
+          stillObserver.disconnect();
+          if (!stillSection.isConnected) return;
+          revealStillGallery();
+        }
+      }, { rootMargin: "240px" });
+      stillObserver.observe(stillSection);
+    } else {
+      revealStillGallery();
+    }
+
+    document.getElementById("video-moments-grid")?.querySelectorAll(".video-moment-card").forEach((button) => {
+      button.addEventListener("click", () => {
+        UI.openVideoModal(button.dataset.videoTitle, button.dataset.videoKey);
+      });
+    });
 
     // Bind Watch Statuses
     const statusBtns = root.querySelectorAll("#detail-status-buttons .status-btn");
@@ -429,6 +590,7 @@ window.GadCinema.Detail = (function () {
         listEl.innerHTML = `<p style="color:var(--text-muted);">Список серий для этого сезона недоступен.</p>`;
         return;
       }
+      void loadEpisodeStillImages(seasonNum, episodes);
 
       listEl.innerHTML = episodes.map((ep) => `
         <article class="episode-card" data-season="${seasonNum}" data-episode="${ep.episode_number}" data-ep-label="Сезон ${seasonNum}, Серия ${ep.episode_number}: ${UI.escapeHtml(ep.name || "")}">

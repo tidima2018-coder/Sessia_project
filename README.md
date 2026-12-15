@@ -14,6 +14,10 @@ Open `index.html` through any static web host. With the key configured, catalog 
 
 TMDB provides metadata, artwork, ratings, cast, and trailer references. It does not provide full movies or grant streaming rights. A trailer is selected only from the Videos response for the exact movie/TV ID. If none is available, the detail page says “Трейлер недоступен”.
 
+## Detail galleries
+
+Movie and TV detail pages lazily request TMDB backdrops for the exact title ID. TV pages also request stills for up to three episodes from the currently selected season. Images are deduplicated by TMDB file path, cached with the API response in LocalStorage, loaded lazily, and open at original resolution in a modal. The “Видео и моменты” section only includes official YouTube trailers, teasers, clips, and featurettes returned for that same title; it is omitted when TMDB has no matching videos.
+
 ## Video
 
 No movie or series video files are stored in this project. The player only accepts HTTPS sources explicitly registered for the exact TMDB movie ID or TV episode key in `Config.VIDEO_SOURCES_CONFIG` (`js/config.js`). The registry is empty by default. Direct sources can list fixed qualities; HLS/DASH manifests use Shaka Player. A missing or failed full-video source produces “Полное видео временно недоступно”; a trailer is offered as a separate action. Register a stream only after confirming its provider and rights.

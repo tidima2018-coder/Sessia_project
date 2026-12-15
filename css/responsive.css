@@ -74,6 +74,13 @@
     grid-auto-columns: 162px;
     gap: 12px;
   }
+  .media-stills-track {
+    grid-auto-columns: minmax(260px, 82vw);
+    gap: 12px;
+  }
+  .video-moments-grid {
+    grid-template-columns: 1fr;
+  }
   .detail-hero-grid,
   .person-hero,
   .roulette-result-card,

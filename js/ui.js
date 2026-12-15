@@ -142,7 +142,7 @@ window.GadCinema.UI = (function () {
     const statusLabel = state.status && state.status !== "none" ? getStatusLabel(state.status) : "";
     const detailHash = `#/${item.mediaType}/${item.id}`;
     const watchHash = `#/${item.mediaType}/${item.id}?autoplay=1`;
-    const shortDesc = item.overview || "Описание для этой записи в офлайн каталоге не предоставлено.";
+    const shortDesc = item.overview?.trim() || "Информация временно недоступна.";
 
     return `
       <article class="media-card" data-id="${item.id}" data-type="${item.mediaType}">
@@ -182,6 +182,7 @@ window.GadCinema.UI = (function () {
           <div class="card-genre-line" title="${escapeHtml(genres)} • ${escapeHtml(premiere)}">
             ${escapeHtml(genres)} • ${escapeHtml(premiere)}
           </div>
+          <p class="card-mobile-desc">${escapeHtml(shortDesc)}</p>
         </div>
       </article>
     `;
@@ -308,22 +309,40 @@ window.GadCinema.UI = (function () {
     document.body.style.overflow = "";
   }
 
-  function openTrailerModal(title, youtubeKey) {
-    if (!youtubeKey) {
-      showToast("Официальный трейлер для этого тайтла недоступен.", "error");
-      return;
-    }
+  function openVideoModal(title, youtubeKey) {
+    if (!youtubeKey) return;
     const html = `
       <div class="trailer-frame-wrap">
         <iframe
           src="https://www.youtube.com/embed/${encodeURIComponent(youtubeKey)}?autoplay=1&rel=0"
-          title="${escapeHtml(title)} — Трейлер"
+          title="${escapeHtml(title)}"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowfullscreen
         ></iframe>
       </div>
     `;
-    openModal(`${title} — Трейлер`, html, { wide: true });
+    openModal(title, html, { wide: true });
+  }
+
+  function openImageModal(title, imageUrl) {
+    try {
+      if (new URL(imageUrl).protocol !== "https:") return;
+    } catch {
+      return;
+    }
+    openModal(title, `
+      <div class="image-modal-frame">
+        <img src="${escapeHtml(imageUrl)}" alt="${escapeHtml(title)}" />
+      </div>
+    `, { wide: true });
+  }
+
+  function openTrailerModal(title, youtubeKey) {
+    if (!youtubeKey) {
+      showToast("Официальный трейлер для этого тайтла недоступен.", "error");
+      return;
+    }
+    openVideoModal(`${title} — Трейлер`, youtubeKey);
   }
 
   function openProfileModal() {
@@ -424,6 +443,8 @@ window.GadCinema.UI = (function () {
     openModal,
     closeModal,
     openTrailerModal,
+    openVideoModal,
+    openImageModal,
 
     openProfileModal
   };
