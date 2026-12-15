@@ -961,6 +961,194 @@ h1, h2, h3, .serif-heading {
 }
 
 /* ==========================================================================
+   Kinogo-Format Vertical Home Catalog List
+   ========================================================================== */
+.kinogo-section {
+  margin-top: 26px;
+}
+.kinogo-category-bar {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 20px;
+}
+.kinogo-list {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+}
+.kinogo-card {
+  display: grid;
+  grid-template-columns: 205px 1fr;
+  gap: 24px;
+  padding: 20px;
+  border-radius: var(--radius-lg);
+  background: var(--glass-bg);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid var(--glass-border);
+  box-shadow: var(--shadow-soft);
+  transition: transform var(--transition-med), border-color var(--transition-med), box-shadow var(--transition-med);
+}
+.kinogo-card:hover {
+  transform: translateY(-3px);
+  border-color: var(--glass-border-hover);
+  box-shadow: var(--shadow-card), var(--shadow-glow);
+}
+.kinogo-poster-col {
+  position: relative;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+  aspect-ratio: 2 / 3;
+  background: var(--bg-elevated);
+  border: 1px solid rgba(212, 163, 115, 0.18);
+}
+.kinogo-poster-col img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transition: transform 0.45s ease;
+}
+.kinogo-card:hover .kinogo-poster-col img {
+  transform: scale(1.04);
+}
+.kinogo-info-col {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.kinogo-top-row {
+  display: flex;
+  justify-content: space-between;
+  align-items: flex-start;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 12px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid rgba(212, 163, 115, 0.14);
+}
+.kinogo-title-link {
+  font-size: 1.42rem;
+  font-weight: 800;
+  color: var(--text-primary);
+  line-height: 1.2;
+  transition: color var(--transition-fast);
+}
+.kinogo-title-link:hover {
+  color: var(--accent-gold);
+}
+.kinogo-orig-title {
+  font-size: 0.86rem;
+  color: var(--text-muted);
+  margin-top: 3px;
+}
+.kinogo-top-ratings {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-shrink: 0;
+}
+.kinogo-meta-table {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+  gap: 7px 18px;
+  font-size: 0.88rem;
+  margin-bottom: 14px;
+}
+.kinogo-meta-row {
+  color: var(--text-secondary);
+  line-height: 1.45;
+}
+.kinogo-meta-row span {
+  color: var(--text-muted);
+  margin-right: 6px;
+}
+.kinogo-meta-row strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.kinogo-desc {
+  color: var(--text-secondary);
+  font-size: 0.94rem;
+  line-height: 1.6;
+  margin: 0 0 18px;
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+}
+.kinogo-actions {
+  margin-top: auto;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.kinogo-watch-btn {
+  flex: 1;
+  min-width: 220px;
+  padding: 12px 24px;
+  font-size: 0.98rem;
+}
+
+/* Detail inline cast list */
+.detail-cast-inline {
+  margin-top: 8px;
+  font-size: 0.9rem;
+  color: var(--text-secondary);
+}
+.detail-cast-inline strong {
+  color: var(--text-muted);
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+/* Player Top Voiceover / Audio Track Selector Bar */
+.player-voice-bar {
+  padding: 12px 20px;
+  background: rgba(30, 23, 19, 0.95);
+  border-bottom: 1px solid rgba(212, 163, 115, 0.16);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.player-voice-group {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.player-voice-label {
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--accent-bronze);
+  margin-right: 4px;
+}
+.player-voice-pill {
+  padding: 6px 13px;
+  border-radius: 999px;
+  border: 1px solid rgba(212, 163, 115, 0.25);
+  background: rgba(255, 255, 255, 0.05);
+  color: var(--text-secondary);
+  font-size: 0.82rem;
+  font-weight: 600;
+  transition: all var(--transition-fast);
+}
+.player-voice-pill:hover {
+  border-color: var(--accent-bronze);
+  color: var(--text-primary);
+}
+.player-voice-pill.active {
+  background: var(--gradient-gold);
+  color: #16100b;
+  border-color: transparent;
+}
+
+/* ==========================================================================
    Catalog Grid & Filters
    ========================================================================== */
 .page-header {

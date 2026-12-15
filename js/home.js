@@ -1,15 +1,20 @@
 /* ==========================================================================
-   GadCinema — Home Page (Hero Spotlight + 13 Real TMDB Horizontal Shelves)
+   GadCinema — Home Page
+   1. Hero Spotlight
+   2. Primary Kinogo-style Vertical Movie & Series Feed (13 categories + detail rows)
+   3. All 13 Horizontal Shelves with scroll buttons
    ========================================================================== */
 window.GadCinema = window.GadCinema || {};
 
 window.GadCinema.Home = (function () {
   const { Config, API, UI, Storage } = window.GadCinema;
   let heroRotationTimer = null;
+  let activeCategoryId = Config.HOME_SHELVES[0].id;
+  const shelfCache = new Map();
 
   function renderHeroBanner(items) {
     const heroItems = (items || []).slice(0, 5);
-    if (!heroItems.length) return "";
+    if (!heroItems.length) return;
     let activeIdx = 0;
 
     function buildSlide(item, idx) {
@@ -30,7 +35,7 @@ window.GadCinema.Home = (function () {
         <div class="hero-overlay"></div>
         <div class="container">
           <div class="hero-content">
-            <div class="hero-eyebrow">★ Премьерная подборка GadCinema</div>
+            <div class="hero-eyebrow">★ Премьерная витрина GadCinema</div>
             <h1 class="hero-title display-title">${UI.escapeHtml(item.title)}</h1>
             <div class="hero-meta">
               <span class="rating-pill">★ ${UI.escapeHtml(rating)} TMDB</span>
@@ -89,6 +94,61 @@ window.GadCinema.Home = (function () {
       }
       mountSlide((activeIdx + 1) % heroItems.length);
     }, 8500);
+  }
+
+  function renderKinogoFeed(shelf, items) {
+    const listEl = document.getElementById("kinogo-main-list");
+    const subtitleEl = document.getElementById("kinogo-feed-subtitle");
+    const moreLinkEl = document.getElementById("kinogo-feed-more-link");
+    if (!listEl) return;
+
+    if (subtitleEl) subtitleEl.textContent = shelf.subtitle;
+    if (moreLinkEl) {
+      if (shelf.personId) {
+        moreLinkEl.href = `#/person/${shelf.personId}`;
+        moreLinkEl.textContent = "Страница актёра →";
+        moreLinkEl.hidden = false;
+      } else if (shelf.catalogLink) {
+        moreLinkEl.href = shelf.catalogLink;
+        moreLinkEl.textContent = "Открыть весь раздел в каталоге →";
+        moreLinkEl.hidden = false;
+      } else {
+        moreLinkEl.hidden = true;
+      }
+    }
+
+    if (!items || !items.length) {
+      listEl.innerHTML = `
+        <div class="empty-state glass-panel">
+          <h3>Подборка пуста</h3>
+          <p>Не удалось загрузить фильмы для этой категории.</p>
+        </div>`;
+      return;
+    }
+
+    listEl.innerHTML = items.slice(0, 12).map(UI.renderKinogoCard).join("");
+  }
+
+  async function selectKinogoCategory(shelfId) {
+    activeCategoryId = shelfId;
+    document.querySelectorAll("#kinogo-category-bar .tab-btn").forEach((btn) => {
+      btn.classList.toggle("active", btn.dataset.shelfId === shelfId);
+    });
+
+    const shelf = Config.HOME_SHELVES.find((s) => s.id === shelfId) || Config.HOME_SHELVES[0];
+    const listEl = document.getElementById("kinogo-main-list");
+    if (shelfCache.has(shelf.id)) {
+      renderKinogoFeed(shelf, shelfCache.get(shelf.id));
+      return;
+    }
+    if (listEl) {
+      listEl.innerHTML = `<div class="skeleton" style="height:260px;"></div><div class="skeleton" style="height:260px;"></div>`;
+    }
+    const items = await API.fetchShelf(shelf);
+    shelfCache.set(shelf.id, items);
+    if (activeCategoryId === shelf.id) {
+      renderKinogoFeed(shelf, items);
+    }
   }
 
   function renderShelfSkeleton(shelf) {
@@ -156,24 +216,58 @@ window.GadCinema.Home = (function () {
             <div class="skeleton" style="height:260px; max-width:680px;"></div>
           </div>
         </section>
-        <div id="home-shelves">
+
+        <!-- Primary Kinogo-format vertical movie & series list -->
+        <section class="kinogo-section container" aria-label="Основная лента фильмов">
+          <div class="shelf-header">
+            <div class="shelf-title-wrap">
+              <h2 class="shelf-title display-title" style="font-size:1.85rem;">Лента кино и сериалов</h2>
+              <span class="shelf-subtitle" id="kinogo-feed-subtitle">Выбор зрителей прямо сейчас</span>
+            </div>
+            <a href="#/catalog" class="shelf-more-link" id="kinogo-feed-more-link">Открыть весь раздел в каталоге →</a>
+          </div>
+
+          <div class="kinogo-category-bar" id="kinogo-category-bar">
+            ${shelves.map((s) => `
+              <button type="button" class="tab-btn ${s.id === activeCategoryId ? "active" : ""}" data-shelf-id="${s.id}">
+                ${UI.escapeHtml(s.title)}
+              </button>
+            `).join("")}
+          </div>
+
+          <div class="kinogo-list" id="kinogo-main-list">
+            <div class="skeleton" style="height:260px;"></div>
+            <div class="skeleton" style="height:260px;"></div>
+            <div class="skeleton" style="height:260px;"></div>
+          </div>
+        </section>
+
+        <!-- All 13 Thematic Horizontal Shelves -->
+        <div id="home-shelves" style="margin-top:46px;">
           ${shelves.map(renderShelfSkeleton).join("")}
         </div>
       </div>
     `;
 
-    // Load first 4 shelves immediately (including Popular Movies for Hero), then rest in batches
+    root.querySelectorAll("#kinogo-category-bar .tab-btn").forEach((btn) => {
+      btn.addEventListener("click", () => selectKinogoCategory(btn.dataset.shelfId));
+    });
+
     const firstBatch = shelves.slice(0, 4);
     const firstResults = await Promise.all(firstBatch.map((s) => API.fetchShelf(s)));
     firstBatch.forEach((shelf, idx) => {
+      shelfCache.set(shelf.id, firstResults[idx]);
       mountShelf(shelf, firstResults[idx]);
       if (idx === 0) renderHeroBanner(firstResults[0]);
+      if (shelf.id === activeCategoryId) renderKinogoFeed(shelf, firstResults[idx]);
     });
 
     const restShelves = shelves.slice(4);
     const restResults = await Promise.all(restShelves.map((s) => API.fetchShelf(s)));
     restShelves.forEach((shelf, idx) => {
+      shelfCache.set(shelf.id, restResults[idx]);
       mountShelf(shelf, restResults[idx]);
+      if (shelf.id === activeCategoryId) renderKinogoFeed(shelf, restResults[idx]);
     });
   }
 

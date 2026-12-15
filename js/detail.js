@@ -103,6 +103,9 @@ window.GadCinema.Detail = (function () {
     const recommendations = (item.recommendations?.results || []).slice(0, 12).map((r) => API.normalizeItem(r, item.mediaType));
 
     const userState = Storage.getItemState(item.mediaType, item.id);
+    const inlineCastHtml = cast.slice(0, 6).map((actor) =>
+      `<a href="#/person/${actor.id}" class="fact-link">${UI.escapeHtml(actor.name)}</a>`
+    ).join(", ");
 
     root.innerHTML = `
       <div class="page-enter">
@@ -122,6 +125,7 @@ window.GadCinema.Detail = (function () {
 
                 <div class="detail-meta-pills">
                   <span class="rating-pill">★ ${UI.escapeHtml(ratingText)} TMDB</span>
+                  ${userState.personalRating ? `<span class="rating-pill">Моя оценка: ${userState.personalRating}/5 ★</span>` : ""}
                   <span class="meta-pill">${item.mediaType === "tv" ? "Сериал" : "Фильм"}</span>
                   <span class="meta-pill">${UI.escapeHtml(year)}</span>
                   <span class="meta-pill">${UI.escapeHtml(genresText)}</span>
@@ -152,6 +156,11 @@ window.GadCinema.Detail = (function () {
                       ? `<div class="fact-item"><span>Сценарист</span><strong>${writer.id ? `<a href="#/person/${writer.id}" class="fact-link">${UI.escapeHtml(writer.name)}</a>` : UI.escapeHtml(writer.name)}</strong></div>`
                       : ""
                   }
+                  ${
+                    inlineCastHtml
+                      ? `<div class="fact-item" style="grid-column: 1 / -1;"><span>В ролях (актёры)</span><strong>${inlineCastHtml}</strong></div>`
+                      : ""
+                  }
                 </div>
 
                 <p class="detail-overview">${UI.escapeHtml(item.overview || "Подробное описание фильма временно отсутствует в базе.")}</p>
@@ -159,7 +168,7 @@ window.GadCinema.Detail = (function () {
                 <div class="detail-cta-row">
                   <button type="button" class="btn btn-lg btn-gold" id="detail-watch-btn">
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
-                    Смотреть
+                    Смотреть онлайн
                   </button>
                   ${
                     trailerKey
@@ -170,56 +179,29 @@ window.GadCinema.Detail = (function () {
                     ${userState.favorite ? "♥ В избранном" : "♡ В избранное"}
                   </button>
                 </div>
-
-                <div class="status-panel glass-panel">
-                  <div class="status-panel-header">
-                    <span class="status-panel-title">Статус просмотра</span>
-                    <span id="status-current-label" style="font-size:0.84rem; color:var(--accent-gold);">
-                      ${userState.status && userState.status !== "none" ? `Текущий: ${UI.getStatusLabel(userState.status)}` : "Не выбран"}
-                    </span>
-                  </div>
-                  <div class="status-buttons" id="detail-status-buttons">
-                    ${Config.WATCH_STATUSES.map((s) => `
-                      <button type="button" class="status-btn ${userState.status === s.id ? "active" : ""}" data-status="${s.id}">
-                        ${UI.escapeHtml(s.label)}
-                      </button>
-                    `).join("")}
-                  </div>
-                  <div class="personal-rating-row">
-                    <span style="font-size:0.84rem; color:var(--text-secondary);">Ваша оценка:</span>
-                    <div class="star-picker" id="detail-personal-stars">
-                      ${[1, 2, 3, 4, 5].map((n) => `
-                        <button type="button" class="star-btn ${n <= (userState.personalRating || 0) ? "active" : ""}" data-star="${n}" aria-label="Оценка ${n} из 5">★</button>
-                      `).join("")}
-                    </div>
-                    <span id="personal-rating-label" style="font-size:0.82rem; color:var(--accent-gold);">
-                      ${userState.personalRating ? `${userState.personalRating} / 5` : "Не оценено"}
-                    </span>
-                  </div>
-                </div>
               </div>
             </div>
           </div>
         </section>
 
         <div class="container">
-          <!-- Audience & Curated Collections -->
+          <!-- Audience & Curated Thematic Collections -->
           <section class="detail-section">
             <div class="insights-grid">
               <div class="insight-card glass-panel">
-                <h3>Кому понравится</h3>
-                <div class="tag-cloud">
-                  ${audienceTags.map((t) => `<span class="insight-tag">${UI.escapeHtml(t)}</span>`).join("")}
-                </div>
-              </div>
-              <div class="insight-card glass-panel">
-                <h3>Подборки GadCinema</h3>
+                <h3>Тематические подборки</h3>
                 <div class="tag-cloud">
                   ${curatedCols.map((c) => `
                     <a href="${c.catalogUrl}" class="insight-tag ${c.matched ? "matched" : ""}">
                       ${c.matched ? "★ " : ""}${UI.escapeHtml(c.label)}
                     </a>
                   `).join("")}
+                </div>
+              </div>
+              <div class="insight-card glass-panel">
+                <h3>Кому понравится</h3>
+                <div class="tag-cloud">
+                  ${audienceTags.map((t) => `<span class="insight-tag">${UI.escapeHtml(t)}</span>`).join("")}
                 </div>
               </div>
             </div>
@@ -268,13 +250,41 @@ window.GadCinema.Detail = (function () {
               : ""
           }
 
-          <!-- Video Player -->
+          <!-- Video Player (top voiceover bar + theater stage) -->
           <section class="detail-section" id="player-section">
-            <h2 class="section-heading">Просмотр</h2>
+            <h2 class="section-heading">Смотреть онлайн</h2>
             <div id="detail-player-mount"></div>
+
+            <!-- Watch Statuses & Personal Rating right under the player -->
+            <div class="status-panel glass-panel" style="margin-top:20px;">
+              <div class="status-panel-header">
+                <span class="status-panel-title">Статус просмотра и коллекция</span>
+                <span id="status-current-label" style="font-size:0.84rem; color:var(--accent-gold);">
+                  ${userState.status && userState.status !== "none" ? `Текущий: ${UI.getStatusLabel(userState.status)}` : "Не выбран"}
+                </span>
+              </div>
+              <div class="status-buttons" id="detail-status-buttons">
+                ${Config.WATCH_STATUSES.map((s) => `
+                  <button type="button" class="status-btn ${userState.status === s.id ? "active" : ""}" data-status="${s.id}">
+                    ${UI.escapeHtml(s.label)}
+                  </button>
+                `).join("")}
+              </div>
+              <div class="personal-rating-row">
+                <span style="font-size:0.84rem; color:var(--text-secondary);">Ваша оценка:</span>
+                <div class="star-picker" id="detail-personal-stars">
+                  ${[1, 2, 3, 4, 5].map((n) => `
+                    <button type="button" class="star-btn ${n <= (userState.personalRating || 0) ? "active" : ""}" data-star="${n}" aria-label="Оценка ${n} из 5">★</button>
+                  `).join("")}
+                </div>
+                <span id="personal-rating-label" style="font-size:0.82rem; color:var(--accent-gold);">
+                  ${userState.personalRating ? `${userState.personalRating} / 5` : "Не оценено"}
+                </span>
+              </div>
+            </div>
           </section>
 
-          <!-- Reviews -->
+          <!-- Reviews directly under statuses/player -->
           <section class="detail-section" id="reviews-section"></section>
 
           <!-- Recommendations -->

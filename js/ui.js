@@ -187,6 +187,72 @@ window.GadCinema.UI = (function () {
     `;
   }
 
+  function renderKinogoCard(item) {
+    const year = formatYear(item.releaseDate);
+    const genres = formatGenres(item);
+    const country = formatCountries(item.countries);
+    const duration = formatDurationOrSeasons(item);
+    const premiere = formatDateRu(item.releaseDate);
+    const rating = item.voteAverage ? item.voteAverage.toFixed(1) : "—";
+    const posterSrc = item.posterPath
+      ? API.getImageUrl(item.posterPath, "w500")
+      : buildPosterFallbackSvg(item.title, year, rating);
+    const fallbackDataUri = buildPosterFallbackSvg(item.title, year, rating);
+    const state = Storage.getItemState(item.mediaType, item.id);
+    const statusLabel = state.status && state.status !== "none" ? getStatusLabel(state.status) : "";
+    const detailHash = `#/${item.mediaType}/${item.id}`;
+    const watchHash = `#/${item.mediaType}/${item.id}?autoplay=1`;
+    const shortDesc = item.overview || "Подробное описание, актёрский состав, трейлер и плеер доступны на странице фильма.";
+
+    return `
+      <article class="kinogo-card" data-id="${item.id}" data-type="${item.mediaType}">
+        <a href="${detailHash}" class="kinogo-poster-col">
+          <img
+            src="${escapeHtml(posterSrc)}"
+            alt="${escapeHtml(item.title)}"
+            loading="lazy"
+            onerror="this.onerror=null;this.src='${escapeHtml(fallbackDataUri)}';"
+          />
+          <div class="card-top-badges">
+            <span class="card-badge">${item.mediaType === "tv" ? "Сериал" : "Фильм"}</span>
+            ${statusLabel ? `<span class="card-badge status-pill">${escapeHtml(statusLabel)}</span>` : ""}
+          </div>
+        </a>
+
+        <div class="kinogo-info-col">
+          <div class="kinogo-top-row">
+            <div style="min-width:0;">
+              <a href="${detailHash}" class="kinogo-title-link">${escapeHtml(item.title)}</a>
+              ${item.originalTitle && item.originalTitle !== item.title ? `<div class="kinogo-orig-title">${escapeHtml(item.originalTitle)}</div>` : ""}
+            </div>
+            <div class="kinogo-top-ratings">
+              <span class="rating-pill">★ ${escapeHtml(rating)} TMDB</span>
+              ${state.personalRating ? `<span class="card-badge status-pill">Моя: ${state.personalRating}/5</span>` : ""}
+            </div>
+          </div>
+
+          <div class="kinogo-meta-table">
+            <div class="kinogo-meta-row"><span>Год выпуска:</span><strong>${escapeHtml(year)}</strong></div>
+            <div class="kinogo-meta-row"><span>Страна:</span><strong>${escapeHtml(country)}</strong></div>
+            <div class="kinogo-meta-row"><span>Жанр:</span><strong>${escapeHtml(genres)}</strong></div>
+            <div class="kinogo-meta-row"><span>Премьера:</span><strong>${escapeHtml(premiere)}</strong></div>
+            <div class="kinogo-meta-row"><span>${item.mediaType === "tv" ? "Сезоны:" : "Длительность:"}</span><strong>${escapeHtml(duration)}</strong></div>
+          </div>
+
+          <p class="kinogo-desc">${escapeHtml(shortDesc)}</p>
+
+          <div class="kinogo-actions">
+            <a href="${watchHash}" class="btn btn-gold kinogo-watch-btn">
+              <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
+              Смотреть онлайн
+            </a>
+            <a href="${detailHash}" class="btn btn-glass">Подробнее</a>
+          </div>
+        </div>
+      </article>
+    `;
+  }
+
   function bindCardClicks(container) {
     if (!container) return;
     container.querySelectorAll(".media-card").forEach((card) => {
@@ -433,6 +499,7 @@ window.GadCinema.UI = (function () {
     buildPosterFallbackSvg,
     handleImgError,
     renderMediaCard,
+    renderKinogoCard,
     bindCardClicks,
     renderSkeletonCards,
     showToast,

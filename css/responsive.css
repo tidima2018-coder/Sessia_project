@@ -76,14 +76,19 @@
   }
   .detail-hero-grid,
   .person-hero,
-  .roulette-result-card {
+  .roulette-result-card,
+  .kinogo-card {
     grid-template-columns: 1fr;
   }
   .detail-poster-card,
   .person-photo-wrap,
-  .roulette-result-poster {
+  .roulette-result-poster,
+  .kinogo-poster-col {
     max-width: 240px;
     margin: 0 auto;
+  }
+  .kinogo-watch-btn {
+    min-width: 100%;
   }
   .media-grid {
     grid-template-columns: repeat(auto-fill, minmax(156px, 1fr));

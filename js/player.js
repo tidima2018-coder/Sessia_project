@@ -41,12 +41,21 @@ window.GadCinema.Player = (function () {
 
     function renderUnavailableState() {
       const sample = samples[activeDemoIdx];
+      const tracks = sample.audioTracks || [{ id: "orig", label: "Original Stereo" }];
       container.innerHTML = `
         <div class="player-shell">
+          <div class="player-voice-bar">
+            <div class="player-voice-group">
+              <span class="player-voice-label">Озвучка / Аудио:</span>
+              ${tracks.map((a, idx) => `
+                <button type="button" class="player-voice-pill ${idx === 0 ? "active" : ""}" disabled title="Запустите демо-видео или подключите поток">${UI.escapeHtml(a.label)}</button>
+              `).join("")}
+            </div>
+            <span class="player-source-pill">Видеофайл не подключён</span>
+          </div>
           <div class="player-header-bar">
             <div class="player-now-playing">
               <span>${UI.escapeHtml(item.title)}${episodeLabel ? ` — ${UI.escapeHtml(episodeLabel)}` : ""}</span>
-              <span class="player-source-pill">Видеофайл не подключён</span>
             </div>
             <div style="font-size:0.8rem; color:var(--text-muted);">HTML5 Video API</div>
           </div>
@@ -86,7 +95,10 @@ window.GadCinema.Player = (function () {
       const qualities = ["360p", "480p", "720p", "1080p"].filter((q) => Boolean(sourceSpec.sources?.[q]));
       let currentQuality = qualities.includes("720p") ? "720p" : qualities[0];
       const progressKey = `${customKey}:${sourceSpec.id || "custom"}${episodeLabel ? `:${episodeLabel}` : ""}`;
-      const audioTracksList = Array.isArray(sourceSpec.audioTracks) ? sourceSpec.audioTracks : [];
+      const audioTracksList = Array.isArray(sourceSpec.audioTracks) && sourceSpec.audioTracks.length
+        ? sourceSpec.audioTracks
+        : [{ id: "orig", label: "Original Stereo" }];
+      let selectedAudioIdx = 0;
 
       const qualitySelectHtml = qualities.length > 0
         ? `<select id="p-quality" class="player-select" aria-label="Качество видео">
@@ -94,13 +106,11 @@ window.GadCinema.Player = (function () {
           </select>`
         : "";
 
-      const audioSelectHtml = audioTracksList.length > 1
-        ? `<select id="p-audio" class="player-select" aria-label="Аудиодорожка">
-            ${audioTracksList.map((a, idx) => `<option value="${UI.escapeHtml(a.id || idx)}">${UI.escapeHtml(a.label)}</option>`).join("")}
-          </select>`
-        : (audioTracksList.length === 1
-          ? `<span class="player-source-pill" id="p-audio-info" title="Доступная аудиодорожка">${UI.escapeHtml(audioTracksList[0].label)}</span>`
-          : "");
+      const topVoiceButtonsHtml = audioTracksList.map((a, idx) => `
+        <button type="button" class="player-voice-pill ${idx === selectedAudioIdx ? "active" : ""}" data-audio-idx="${idx}">
+          ${UI.escapeHtml(a.label)}
+        </button>
+      `).join("");
 
       const demoSwitcherHtml = isOpenDemo
         ? `<select id="p-demo-sample" class="player-select" aria-label="Демонстрационный ролик">
@@ -110,15 +120,22 @@ window.GadCinema.Player = (function () {
 
       container.innerHTML = `
         <div class="player-shell">
-          <div class="player-header-bar">
-            <div class="player-now-playing">
-              <span>${isOpenDemo ? UI.escapeHtml(sourceSpec.title) : `${UI.escapeHtml(item.title)}${episodeLabel ? ` — ${UI.escapeHtml(episodeLabel)}` : ""}`}</span>
-              <span class="player-source-pill">${isOpenDemo ? "Открытая лицензия (CC BY)" : "Подключённый поток"}</span>
+          <div class="player-voice-bar">
+            <div class="player-voice-group" id="p-voice-group">
+              <span class="player-voice-label">Выбор озвучки / дорожки:</span>
+              ${topVoiceButtonsHtml}
             </div>
             <div style="display:flex; align-items:center; gap:8px; flex-wrap:wrap;">
               ${demoSwitcherHtml}
               ${trailerKey ? `<button type="button" class="btn btn-sm btn-ghost" id="p-trailer-btn">Трейлер</button>` : ""}
               ${isOpenDemo ? `<button type="button" class="btn btn-sm btn-ghost" id="p-back-info-btn">Свернуть демо</button>` : ""}
+            </div>
+          </div>
+
+          <div class="player-header-bar">
+            <div class="player-now-playing">
+              <span>${isOpenDemo ? UI.escapeHtml(sourceSpec.title) : `${UI.escapeHtml(item.title)}${episodeLabel ? ` — ${UI.escapeHtml(episodeLabel)}` : ""}`}</span>
+              <span class="player-source-pill">${isOpenDemo ? "Открытая лицензия (CC BY)" : "Подключённый поток"}</span>
             </div>
           </div>
 
@@ -163,7 +180,6 @@ window.GadCinema.Player = (function () {
                 </div>
 
                 <div class="player-controls-right">
-                  ${audioSelectHtml}
                   ${qualitySelectHtml}
                   <button type="button" class="p-btn" id="p-fs-btn" title="Полный экран (F)" aria-label="Полноэкранный режим">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M8 3H5a2 2 0 0 0-2 2v3m18 0V5a2 2 0 0 0-2-2h-3m0 18h3a2 2 0 0 0 2-2v-3M3 16v3a2 2 0 0 0 2 2h3"/></svg>
@@ -194,7 +210,7 @@ window.GadCinema.Player = (function () {
       const bufferedEl = document.getElementById("p-buffered");
       const tooltipEl = document.getElementById("p-tooltip");
       const qualityEl = document.getElementById("p-quality");
-      const audioEl = document.getElementById("p-audio");
+      const voiceGroupEl = document.getElementById("p-voice-group");
       const fsBtn = document.getElementById("p-fs-btn");
       const demoSampleEl = document.getElementById("p-demo-sample");
 
@@ -275,9 +291,13 @@ window.GadCinema.Player = (function () {
           video.currentTime = saved;
         }
         updateTimeUi();
-        // Check native HTML5 audioTracks API if supported
-        if (video.audioTracks && video.audioTracks.length > 1 && !audioEl) {
-          // Native browser multi-audio tracks supported
+        if (video.audioTracks && video.audioTracks.length > 1 && voiceGroupEl) {
+          voiceGroupEl.innerHTML = `<span class="player-voice-label">Выбор озвучки / дорожки:</span>` +
+            Array.from(video.audioTracks).map((tr, i) => `
+              <button type="button" class="player-voice-pill ${tr.enabled ? "active" : ""}" data-audio-idx="${i}">
+                ${UI.escapeHtml(tr.label || tr.language || `Дорожка ${i + 1}`)}
+              </button>
+            `).join("");
         }
       });
 
@@ -344,14 +364,30 @@ window.GadCinema.Player = (function () {
         UI.showToast(`Качество переключено на ${nextQ}`, "success");
       });
 
-      audioEl?.addEventListener("change", () => {
-        const selectedLabel = audioEl.options[audioEl.selectedIndex]?.text || "";
-        if (video.audioTracks && video.audioTracks.length) {
-          for (let i = 0; i < video.audioTracks.length; i++) {
-            video.audioTracks[i].enabled = i === audioEl.selectedIndex;
+      voiceGroupEl?.querySelectorAll(".player-voice-pill").forEach((pill) => {
+        pill.addEventListener("click", () => {
+          const idx = Number(pill.dataset.audioIdx);
+          selectedAudioIdx = idx;
+          voiceGroupEl.querySelectorAll(".player-voice-pill").forEach((p) => {
+            p.classList.toggle("active", Number(p.dataset.audioIdx) === idx);
+          });
+          if (video.audioTracks && video.audioTracks.length) {
+            for (let i = 0; i < video.audioTracks.length; i++) {
+              video.audioTracks[i].enabled = i === idx;
+            }
           }
-        }
-        UI.showToast(`Аудиодорожка: ${selectedLabel}`, "info");
+          const track = audioTracksList[idx];
+          if (track?.src) {
+            const t = video.currentTime;
+            const playing = !video.paused;
+            video.src = track.src;
+            video.addEventListener("loadedmetadata", () => {
+              video.currentTime = t;
+              if (playing) video.play().catch(() => {});
+            }, { once: true });
+          }
+          UI.showToast(`Выбрана озвучка: ${track?.label || "Original"}`, "info");
+        });
       });
 
       demoSampleEl?.addEventListener("change", () => {
