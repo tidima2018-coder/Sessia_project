@@ -82,7 +82,7 @@ window.GadCinema.Catalog = (function () {
       }
 
       if (statusText) {
-        statusText.textContent = `Найдено: ${state.totalResults.toLocaleString("ru-RU")} • показано ${state.items.length}${res.source === "tmdb" ? "" : " • локальные данные; настройте TMDB API Key в js/config.js для полного каталога"}`;
+        statusText.textContent = `Найдено: ${state.totalResults.toLocaleString("ru-RU")} • показано ${state.items.length}${res.source === "tmdb" ? "" : " • офлайн демонстрационный каталог"}`;
       }
 
       if (loadMoreBtn) {

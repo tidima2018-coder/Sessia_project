@@ -78,7 +78,7 @@ window.GadCinema.Config = {
   HOME_SHELVES: [
     { id: "popular-movies", title: "Популярные фильмы", subtitle: "Главные кинохиты прямо сейчас", endpoint: "movie/popular", mediaType: "movie", minItems: 24, catalogLink: "#/catalog?type=movie&sort=popularity.desc" },
     { id: "popular-tv", title: "Популярные сериалы", subtitle: "Захватывающие сериалы со всего мира", endpoint: "tv/popular", mediaType: "tv", minItems: 24, catalogLink: "#/catalog?type=tv&sort=popularity.desc" },
-    { id: "now-playing", title: "Фильмы в кинотеатрах", subtitle: "Актуальный прокат и свежие премьеры", endpoint: "movie/now_playing", mediaType: "movie", minItems: 20, catalogLink: "#/catalog?type=movie&sort=primary_release_date.desc" },
+    { id: "now-playing", title: "Свежие релизы", subtitle: "Недавно вышедшие фильмы из офлайн-каталога", endpoint: "movie/now_playing", mediaType: "movie", minItems: 20, catalogLink: "#/catalog?type=movie&sort=primary_release_date.desc" },
     { id: "upcoming", title: "Ожидаемые фильмы", subtitle: "Скоро на больших экранах", endpoint: "movie/upcoming", mediaType: "movie", minItems: 20, catalogLink: "#/catalog?type=movie&sort=primary_release_date.desc" },
     { id: "top-rated", title: "Высокий рейтинг", subtitle: "Признанные шедевры по оценкам зрителей", endpoint: "movie/top_rated", mediaType: "movie", minItems: 24, catalogLink: "#/catalog?type=movie&sort=vote_average.desc" },
     { id: "action", title: "Популярные боевики", subtitle: "Динамика, трюки и адреналин", endpoint: "discover/movie", params: { with_genres: "28", sort_by: "popularity.desc" }, mediaType: "movie", minItems: 20, catalogLink: "#/catalog?type=movie&genre=28" },

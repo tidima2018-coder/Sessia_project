@@ -719,6 +719,18 @@ window.GadCinema.FallbackData = (function () {
     }
   ];
 
+  const knownKeys = new Set(TITLES.map((item) => `${item.mediaType}:${item.id}`));
+  for (const item of window.GadCinema.DemoCatalog || []) {
+    const key = `${item.mediaType}:${item.id}`;
+    if (!knownKeys.has(key) && !/\b(?:xxx|porn|hentai|hooker)\b|\btits?\b|x[- ]rated|adult movies|adult film/i.test(item.title || "")) {
+      knownKeys.add(key);
+      TITLES.push(item);
+    }
+  }
+  for (let i = TITLES.length - 1; i >= 0; i--) {
+    if (/\b(?:xxx|porn|hentai|hooker)\b|\btits?\b|x[- ]rated|adult movies|adult film/i.test(TITLES[i].title || "")) TITLES.splice(i, 1);
+  }
+
   function toCard(t) {
     return {
       ...t,
@@ -744,17 +756,34 @@ window.GadCinema.FallbackData = (function () {
 
   function getShelfItems(shelf) {
     let list = TITLES.filter((t) => t.mediaType === shelf.mediaType);
+    const today = new Date().toISOString().slice(0, 10);
+    const thisYear = new Date().getFullYear();
 
-    if (shelf.id === "now-playing" || shelf.id === "upcoming" || shelf.id === "new-releases") {
+    if (shelf.id === "now-playing") {
+      list = list.filter((t) => t.releaseDate >= `${thisYear}-01-01` && t.releaseDate <= today);
+      if (list.length < 20) list = TITLES.filter((t) => t.mediaType === shelf.mediaType && t.releaseDate >= `${thisYear - 1}-01-01` && t.releaseDate <= today);
+      list.sort((a, b) => b.popularity - a.popularity);
+    } else if (shelf.id === "upcoming") {
+      list = list.filter((t) => t.releaseDate > today);
+      list.sort((a, b) => (a.releaseDate || "").localeCompare(b.releaseDate || ""));
+    } else if (shelf.id === "new-releases") {
+      list = list.filter((t) => t.releaseDate >= `${thisYear - 2}-01-01` && t.releaseDate <= today);
       list.sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || ""));
     } else if (shelf.id === "top-rated") {
-      list.sort((a, b) => b.voteAverage - a.voteAverage);
+      list = list.filter((t) => (t.voteCount || 0) >= 100);
+      list.sort((a, b) => b.voteAverage - a.voteAverage || b.voteCount - a.voteCount);
     } else if (shelf.id === "era-2020s") {
       list = list.filter((t) => (t.releaseDate || "") >= "2020-01-01");
       list.sort((a, b) => b.popularity - a.popularity);
     } else if (shelf.id === "era-2000s") {
       list = list.filter((t) => (t.releaseDate || "") >= "2000-01-01" && (t.releaseDate || "") <= "2009-12-31");
       list.sort((a, b) => b.voteAverage - a.voteAverage);
+    } else if (shelf.id === "miniseries") {
+      list = list.filter((t) => t.genreIds.includes(18) && t.seasonsCount > 0 && t.seasonsCount <= 2 && t.voteCount >= 20);
+      list.sort((a, b) => b.popularity - a.popularity);
+    } else if (shelf.id === "anime") {
+      list = list.filter((t) => t.genreIds.includes(16) && t.originalLanguage === "ja");
+      list.sort((a, b) => b.popularity - a.popularity);
     } else if (shelf.personId) {
       list = list.filter((t) => (t.castIds || []).includes(shelf.personId));
     } else if (shelf.params?.with_genres) {
@@ -774,7 +803,8 @@ window.GadCinema.FallbackData = (function () {
     }
     if (filters.genre) {
       const gid = Number(filters.genre);
-      list = list.filter((t) => t.genreIds.includes(gid) || (gid === 878 && t.genreIds.includes(10765)) || (gid === 28 && t.genreIds.includes(10759)));
+      const mappedGenre = filters.type === "tv" && gid === 878 ? 10765 : filters.type === "tv" && gid === 28 ? 10759 : null;
+      list = list.filter((t) => t.genreIds.includes(gid) || (mappedGenre !== null && t.genreIds.includes(mappedGenre)) || (filters.type === "all" && gid === 878 && t.genreIds.includes(10765)) || (filters.type === "all" && gid === 28 && t.genreIds.includes(10759)));
     }
     if (filters.year) {
       list = list.filter((t) => (t.releaseDate || "").startsWith(String(filters.year)));
@@ -784,17 +814,20 @@ window.GadCinema.FallbackData = (function () {
     }
     const sort = filters.sort || "popularity.desc";
     if (sort === "vote_average.desc") {
-      list.sort((a, b) => b.voteAverage - a.voteAverage);
+      list = list.filter((t) => (t.voteCount || 0) >= 100);
+      list.sort((a, b) => b.voteAverage - a.voteAverage || b.voteCount - a.voteCount);
     } else if (sort === "primary_release_date.desc" || sort === "first_air_date.desc") {
       list.sort((a, b) => (b.releaseDate || "").localeCompare(a.releaseDate || ""));
     } else {
       list.sort((a, b) => b.popularity - a.popularity);
     }
+    const page = Math.max(1, Number(filters.page) || 1);
+    const pageSize = 20;
     return {
-      results: list.map(toCard),
+      results: list.slice((page - 1) * pageSize, page * pageSize).map(toCard),
       totalResults: list.length,
-      totalPages: 1,
-      page: 1
+      totalPages: Math.max(1, Math.ceil(list.length / pageSize)),
+      page
     };
   }
 

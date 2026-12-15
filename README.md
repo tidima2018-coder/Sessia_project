@@ -2,6 +2,10 @@
 
 GadCinema is a static Russian-language movie and series catalog. It uses the TMDB client API directly from the browser and stores the user's collection and API cache in LocalStorage. No database or application backend is required.
 
+## Offline demonstration catalog
+
+The app bundles a static snapshot of 4,566 movie records and 2,984 TV records with real TMDB IDs, poster paths, genres, dates, and ratings. Adult IDs were filtered against TMDB's public daily exports dated 2026-12-14. This snapshot powers category shelves, search, filters, pagination, and detail pages when the API key is empty or the API cannot be reached. Supplemental movie descriptions are from the CC BY 4.0 [CrawlFeeds TMDB sample](https://github.com/CrawlFeeds/movies-datasets). The underlying snapshot came from [mariimao/csc316-project](https://github.com/mariimao/csc316-project), which identifies TMDB/Kaggle as its data source. Descriptions and episode lists are not present for most snapshot rows, so the UI leaves those fields unavailable instead of inventing them. This is a fixed demonstration sample, not a live TMDB feed.
+
 ## Set up TMDB once
 
 Create a TMDB API key in your TMDB account, then set `TMDB_API_KEY` in `js/config.js`. The key is a public client credential: visitors can inspect it in browser network requests. Do not use a private read token here. TMDB metadata, posters, ratings, search, credits, and per-title trailers require a valid key and a static host that permits browser requests to TMDB.

@@ -104,7 +104,7 @@ window.GadCinema.Player = (function () {
           </div>
           <div class="video-unavailable-overlay" id="video-unavailable-stage">
             <div class="video-unavailable-box">
-              <h3>Видео временно недоступно</h3>
+              <h3>Полное видео временно недоступно</h3>
               <p>
                 Для ${item.mediaType === "tv" ? "этой серии" : "этого фильма"} («${UI.escapeHtml(displayLabel)}») не подключён легальный источник полного видео.
                 ${trailerKey ? "Вы можете посмотреть официальный трейлер этого произведения." : ""}

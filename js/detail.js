@@ -165,7 +165,7 @@ window.GadCinema.Detail = (function () {
                   }
                 </div>
 
-                <p class="detail-overview">${UI.escapeHtml(item.overview || "Подробное описание фильма временно отсутствует в базе.")}</p>
+                <p class="detail-overview">${UI.escapeHtml(item.overview || "Описание для этой записи в локальном каталоге не предоставлено.")}</p>
 
                 <div class="detail-cta-row">
                   <button type="button" class="btn btn-lg btn-gold" id="detail-watch-btn">

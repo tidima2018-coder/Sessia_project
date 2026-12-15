@@ -198,7 +198,7 @@ window.GadCinema.Search = (function () {
 
       const people = results.filter((item) => item.mediaType === "person");
       const media = results.filter((item) => item.mediaType !== "person");
-      let html = `<p class="catalog-status-row">Найдено: ${Number(totalResults).toLocaleString("ru-RU")} • показано ${results.length}${response.source === "tmdb" ? "" : " • локальные данные; настройте TMDB API Key в js/config.js для поиска по каталогу TMDB"}</p>`;
+      let html = `<p class="catalog-status-row">Найдено: ${Number(totalResults).toLocaleString("ru-RU")} • показано ${results.length}${response.source === "tmdb" ? "" : " • офлайн демонстрационный каталог"}</p>`;
       if (people.length) {
         html += `
           <section style="margin-bottom:32px;">

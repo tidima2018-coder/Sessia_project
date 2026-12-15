@@ -142,7 +142,7 @@ window.GadCinema.UI = (function () {
     const statusLabel = state.status && state.status !== "none" ? getStatusLabel(state.status) : "";
     const detailHash = `#/${item.mediaType}/${item.id}`;
     const watchHash = `#/${item.mediaType}/${item.id}?autoplay=1`;
-    const shortDesc = item.overview || "Подробное описание, актёрский состав и просмотр доступны на странице тайтла.";
+    const shortDesc = item.overview || "Описание для этой записи в офлайн каталоге не предоставлено.";
 
     return `
       <article class="media-card" data-id="${item.id}" data-type="${item.mediaType}">
@@ -202,7 +202,7 @@ window.GadCinema.UI = (function () {
     const statusLabel = state.status && state.status !== "none" ? getStatusLabel(state.status) : "";
     const detailHash = `#/${item.mediaType}/${item.id}`;
     const watchHash = `#/${item.mediaType}/${item.id}?autoplay=1`;
-    const shortDesc = item.overview || "Подробное описание, актёрский состав, трейлер и плеер доступны на странице фильма.";
+    const shortDesc = item.overview || "Описание для этой записи в офлайн каталоге не предоставлено.";
 
     return `
       <article class="kinogo-card" data-id="${item.id}" data-type="${item.mediaType}">

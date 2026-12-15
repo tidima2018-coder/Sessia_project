@@ -95,6 +95,9 @@ window.GadCinema.API = (function () {
       };
     }
 
+    const sourceTitle = raw.title || raw.name || raw.original_title || raw.original_name || "";
+    if (raw.adult === true || /\b(?:xxx|porn|hentai|hooker)\b|\btits?\b|x[- ]rated|adult movies|adult film/i.test(sourceTitle)) return null;
+
     const genresList = Array.isArray(raw.genres)
       ? raw.genres
       : (raw.genre_ids || raw.genreIds || []).map((id) => ({ id, name: Config.GENRES_RU[id] || "Кино" }));
@@ -106,8 +109,9 @@ window.GadCinema.API = (function () {
     return {
       id: Number(raw.id),
       mediaType,
-      title: raw.title || raw.name || raw.original_title || raw.original_name || "Без названия",
+      title: sourceTitle || "Без названия",
       originalTitle: raw.original_title || raw.original_name || raw.originalTitle || "",
+      originalLanguage: raw.original_language || raw.originalLanguage || "",
       posterPath: raw.poster_path || raw.posterPath || "",
       backdropPath: raw.backdrop_path || raw.backdropPath || "",
       releaseDate: raw.release_date || raw.first_air_date || raw.releaseDate || "",
@@ -145,7 +149,7 @@ window.GadCinema.API = (function () {
 
       return dedupeItems(combined).slice(0, 30);
     } catch {
-      return dedupeItems(FallbackData.getShelfItems(shelf).map((item) => normalizeItem(item, shelf.mediaType)));
+      return dedupeItems(FallbackData.getShelfItems(shelf).map((item) => normalizeItem(item, shelf.mediaType))).slice(0, 30);
     }
   }
 
@@ -237,8 +241,14 @@ window.GadCinema.API = (function () {
         source: "tmdb"
       };
     } catch {
-      const res = dedupeItems(FallbackData.searchAll(clean).map((r) => normalizeItem(r, r.media_type || r.mediaType)));
-      return { results: res, totalResults: res.length, totalPages: 1, source: "fallback" };
+      const all = dedupeItems(FallbackData.searchAll(clean).map((r) => normalizeItem(r, r.media_type || r.mediaType)));
+      const pageSize = 20;
+      return {
+        results: all.slice((page - 1) * pageSize, page * pageSize),
+        totalResults: all.length,
+        totalPages: Math.max(1, Math.ceil(all.length / pageSize)),
+        source: "fallback"
+      };
     }
   }
 
