@@ -31,6 +31,18 @@ window.GadCinema.App = (() => {
       if (event.key === "Escape") UI.closeModal();
     });
     document.getElementById("app-root")?.addEventListener("click", (event) => {
+      const infoButton = event.target.closest(".media-info-open-btn");
+      if (infoButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        void UI.openMediaInfoModal(
+          infoButton.dataset.mediaType,
+          infoButton.dataset.mediaId,
+          infoButton.dataset.title
+        );
+        return;
+      }
+
       const button = event.target.closest(".card-trailer-btn, #detail-trailer-btn");
       if (!button) return;
       event.preventDefault();
@@ -44,6 +56,31 @@ window.GadCinema.App = (() => {
           : [],
         button
       });
+    });
+    document.getElementById("modal-body")?.addEventListener("click", (event) => {
+      const retryButton = event.target.closest(".media-info-retry-btn");
+      if (retryButton) {
+        event.preventDefault();
+        void UI.openMediaInfoModal(
+          retryButton.dataset.mediaType,
+          retryButton.dataset.mediaId,
+          retryButton.dataset.title
+        );
+        return;
+      }
+
+      const trailerButton = event.target.closest(".media-info-trailer-btn");
+      if (trailerButton) {
+        event.preventDefault();
+        void UI.playMediaInfoTrailer(trailerButton);
+        return;
+      }
+
+      const collectionButton = event.target.closest(".media-info-collection-btn");
+      if (collectionButton) {
+        event.preventDefault();
+        UI.addMediaInfoItemToCollection(collectionButton);
+      }
     });
     window.addEventListener("gadcinema:collection-updated", updateCollectionBadge);
     Search.init();
