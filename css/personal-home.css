@@ -299,6 +299,47 @@
   grid-auto-columns: 212px;
 }
 
+@media (max-width: 860px) {
+  .home-personal-overview {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 720px) {
+  .hero-dot,
+  .hero-dot.active {
+    position: relative;
+    display: grid;
+    width: 44px;
+    min-width: 44px;
+    height: 44px;
+    flex: 0 0 44px;
+    place-items: center;
+    padding: 0;
+    background: transparent;
+  }
+
+  .hero-dot::before {
+    width: 28px;
+    height: 4px;
+    border-radius: 999px;
+    background: rgba(255, 255, 255, 0.3);
+    content: "";
+    transition: width 160ms ease, background 160ms ease;
+  }
+
+  .hero-dot.active::before {
+    width: 40px;
+    background: var(--accent-gold);
+  }
+
+  .hero-actions #hero-fav-btn {
+    grid-column: 1 / -1;
+    justify-self: center;
+    width: min(100%, 220px);
+  }
+}
+
 @media (max-width: 760px) {
   .home-personal-overview {
     grid-template-columns: minmax(0, 1fr);

@@ -128,7 +128,8 @@ window.GadCinema.Storage = (function () {
     const counts = { planned: 0, watching: 0, watched: 0, dropped: 0, rated: 0, favorites: 0, totalUnique: values.length };
     for (const entry of values) {
       if (entry.status && counts[entry.status] !== undefined) counts[entry.status] += 1;
-      if (Number(entry.personalRating) > 0) counts.rated += 1;
+      const rating = Number(entry.personalRating);
+      if (Number.isFinite(rating) && rating >= 1 && rating <= 5) counts.rated += 1;
       if (entry.favorite) counts.favorites += 1;
     }
     return counts;
@@ -137,7 +138,10 @@ window.GadCinema.Storage = (function () {
   function getCollectionByTab(tab) {
     const values = Object.values(getCollectionMap());
     if (tab === "favorites") return values.filter((item) => item.favorite);
-    if (tab === "rated") return values.filter((item) => Number(item.personalRating) > 0);
+    if (tab === "rated") return values.filter((item) => {
+      const rating = Number(item.personalRating);
+      return Number.isFinite(rating) && rating >= 1 && rating <= 5;
+    });
     return values.filter((item) => item.status === tab);
   }
 

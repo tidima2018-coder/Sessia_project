@@ -417,7 +417,12 @@ window.GadCinema.Home = (function () {
   function renderCollectionPreview() {
     const counts = Storage.getCollectionCounts();
     const entries = Object.values(Storage.getCollectionMap())
-      .filter((entry) => entry.status !== "none" || entry.favorite || Number(entry.personalRating) > 0)
+      .filter((entry) => {
+        const rating = Number(entry.personalRating);
+        const hasStatus = ["planned", "watching", "watched", "dropped"].includes(entry.status);
+        return hasStatus || entry.favorite === true
+          || (Number.isFinite(rating) && rating >= 1 && rating <= 5);
+      })
       .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
       .slice(0, 3);
     const tabs = [
@@ -433,9 +438,9 @@ window.GadCinema.Home = (function () {
       const poster = item.posterPath
         ? API.getImageUrl(item.posterPath, "w185")
         : UI.buildPosterFallbackSvg(title, UI.formatYear(item.releaseDate), "");
-      const status = entry.status && entry.status !== "none"
+      const status = ["planned", "watching", "watched", "dropped"].includes(entry.status)
         ? UI.getStatusLabel(entry.status)
-        : (entry.favorite ? "Избранное" : "Моя оценка " + entry.personalRating + "/5");
+        : (entry.favorite === true ? "Избранное" : "Моя оценка " + entry.personalRating + "/5");
       return '<a class="home-collection-item" href="#/' + type + '/' + Number(entry.id) + '">'
         + '<img src="' + UI.escapeHtml(poster) + '" alt="" loading="lazy">'
         + '<span><strong>' + UI.escapeHtml(title) + '</strong><small>' + UI.escapeHtml(status) + '</small></span>'
