@@ -62,7 +62,10 @@ window.GadCinema.Storage = (function () {
 
   function getCollectionMap() {
     const value = safeRead(KEYS.COLLECTION, {});
-    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
+    if (!value || typeof value !== "object" || Array.isArray(value)) return {};
+    return Object.fromEntries(Object.entries(value).filter(([, entry]) =>
+      entry && typeof entry === "object" && !Array.isArray(entry)
+    ));
   }
 
   function getItemState(mediaType, id) {

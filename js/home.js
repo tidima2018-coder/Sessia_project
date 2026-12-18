@@ -48,7 +48,8 @@ window.GadCinema.Home = (function () {
       let season = null;
       let episode = null;
       if (type === "movie") {
-        seconds = Number(progressMap[`movie:${id}`] || 0);
+        const movieSeconds = Number(progressMap[`movie:${id}`]);
+        seconds = Number.isFinite(movieSeconds) && movieSeconds > 0 ? movieSeconds : 0;
       } else {
         const episodes = Object.entries(progressMap)
           .map(([key, value]) => {
@@ -56,7 +57,7 @@ window.GadCinema.Home = (function () {
             return match ? {
               season: Number(match[1]),
               episode: Number(match[2]),
-              seconds: Number(value) || 0
+              seconds: Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : 0
             } : null;
           })
           .filter(Boolean)
@@ -69,7 +70,8 @@ window.GadCinema.Home = (function () {
         }
       }
 
-      const runtimeSeconds = Number(item.runtime) > 0 ? Number(item.runtime) * 60 : 0;
+      const runtime = Number(item.runtime);
+      const runtimeSeconds = Number.isFinite(runtime) && runtime > 0 ? runtime * 60 : 0;
       if (seconds <= 5 || (runtimeSeconds && seconds >= runtimeSeconds - 5)) continue;
       const percent = type === "movie" && runtimeSeconds
         ? Math.floor((seconds / runtimeSeconds) * 100)
@@ -95,7 +97,8 @@ window.GadCinema.Home = (function () {
     const weights = new Map();
     let evidence = 0;
     const addGenres = (item, weight) => {
-      const ids = (item?.genreIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0);
+      const sourceGenres = Array.isArray(item?.genreIds) ? item.genreIds : [];
+      const ids = sourceGenres.map(Number).filter((id) => Number.isInteger(id) && id > 0);
       if (!ids.length || !weight) return;
       evidence += 1;
       ids.forEach((id) => weights.set(id, (weights.get(id) || 0) + weight));
@@ -103,14 +106,15 @@ window.GadCinema.Home = (function () {
 
     Storage.getHistory().forEach((item) => addGenres(item, 1.5));
     Object.values(Storage.getCollectionMap()).forEach((entry) => {
-      const rating = Number(entry.personalRating) || 0;
+      const rawRating = Number(entry.personalRating);
+      const rating = Number.isFinite(rawRating) && rawRating >= 1 && rawRating <= 5 ? rawRating : 0;
       const statusWeight = {
         planned: 1,
         watching: 2.5,
         watched: 1.5,
         dropped: -1.5
       }[entry.status] || 0;
-      const weight = statusWeight + (entry.favorite ? 3 : 0)
+      const weight = statusWeight + (entry.favorite === true ? 3 : 0)
         + (rating >= 4 ? (rating - 3) * 2 : rating > 0 && rating <= 2 ? -2 : 0);
       addGenres(entry.snapshot, weight);
     });
@@ -144,21 +148,37 @@ window.GadCinema.Home = (function () {
 
   function renderHeroBanner(items) {
     const today = new Date().toISOString().slice(0, 10);
-    const heroItems = uniqueMedia(items)
-      .filter((item) => {
-        const releaseDate = String(item.releaseDate || "");
-        const rating = Number(item.voteAverage);
-        return Boolean(
-          item.title?.trim()
-          && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)
-          && releaseDate <= today
-          && Number.isFinite(rating) && rating > 0 && rating <= 10
-          && Array.isArray(item.genreIds) && item.genreIds.length
-          && item.overview?.trim()
-          && item.countries?.length
-          && (item.backdropPath || item.posterPath)
-        );
-      })
+    const isHeroItem = (item) => {
+      const releaseDate = String(item.releaseDate || "");
+      const rating = Number(item.voteAverage);
+      return Boolean(
+        item.title?.trim()
+        && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)
+        && releaseDate <= today
+        && Number.isFinite(rating) && rating > 0 && rating <= 10
+        && Array.isArray(item.genreIds) && item.genreIds.length
+        && item.overview?.trim()
+        && Array.isArray(item.countries) && item.countries.length
+        && (item.backdropPath || item.posterPath)
+      );
+    };
+    const availableItems = uniqueMedia(items);
+    let qualifiedItems = availableItems.filter(isHeroItem);
+    if (!qualifiedItems.length) {
+      const offline = window.GadCinema.FallbackData;
+      const localShelves = ["popular-movies", "popular-tv"]
+        .map((id) => Config.HOME_SHELVES.find((shelf) => shelf.id === id))
+        .filter(Boolean);
+      const localItems = localShelves.flatMap((shelf) => {
+        try {
+          return offline?.getShelfItems(shelf) || [];
+        } catch {
+          return [];
+        }
+      });
+      qualifiedItems = uniqueMedia([...availableItems, ...localItems]).filter(isHeroItem);
+    }
+    const heroItems = qualifiedItems
       .sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate))
         || (Number(b.popularity) || 0) - (Number(a.popularity) || 0))
       .slice(0, 5);
@@ -174,7 +194,8 @@ window.GadCinema.Home = (function () {
       const year = UI.formatYear(item.releaseDate);
       const genres = UI.formatGenres(item);
       const country = UI.formatCountries(item.countries);
-      const rating = item.voteAverage ? item.voteAverage.toFixed(1) : "—";
+      const numericRating = Number(item.voteAverage);
+      const rating = numericRating > 0 ? numericRating.toFixed(1) : "—";
       const bg = item.backdropPath
         ? API.getImageUrl(item.backdropPath, "w1280")
         : (item.posterPath ? API.getImageUrl(item.posterPath, "w780") : UI.buildPosterFallbackSvg(item.title, year, rating));
@@ -435,7 +456,8 @@ window.GadCinema.Home = (function () {
   function renderHistoryStats() {
     const collection = Object.values(Storage.getCollectionMap());
     const watched = Storage.getCollectionByTab("watched");
-    const ratings = collection.map((entry) => Number(entry.personalRating) || 0).filter((rating) => rating > 0);
+    const ratings = collection.map((entry) => Number(entry?.personalRating))
+      .filter((rating) => Number.isFinite(rating) && rating >= 1 && rating <= 5);
     const average = ratings.length
       ? (ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length).toFixed(1)
       : "—";
