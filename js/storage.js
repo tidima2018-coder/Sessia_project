@@ -61,7 +61,8 @@ window.GadCinema.Storage = (function () {
   }
 
   function getCollectionMap() {
-    return safeRead(KEYS.COLLECTION, {});
+    const value = safeRead(KEYS.COLLECTION, {});
+    return value && typeof value === "object" && !Array.isArray(value) ? value : {};
   }
 
   function getItemState(mediaType, id) {
@@ -167,7 +168,11 @@ window.GadCinema.Storage = (function () {
   }
 
   function getHistory() {
-    return safeRead(KEYS.HISTORY, []);
+    const value = safeRead(KEYS.HISTORY, []);
+    if (!Array.isArray(value)) return [];
+    return value.filter((entry) => entry && typeof entry === "object" && !Array.isArray(entry)
+      && (entry.mediaType === "movie" || entry.mediaType === "tv")
+      && Number.isInteger(Number(entry.id)) && Number(entry.id) > 0);
   }
 
   function addToHistory(item) {
@@ -198,7 +203,8 @@ window.GadCinema.Storage = (function () {
   }
 
   function getPlaybackProgress(sourceKey) {
-    return Number(getPlaybackProgressMap()[sourceKey] || 0);
+    const seconds = Number(getPlaybackProgressMap()[sourceKey] || 0);
+    return Number.isFinite(seconds) && seconds > 0 ? seconds : 0;
   }
 
   function savePlaybackProgress(sourceKey, seconds) {

@@ -598,7 +598,7 @@ window.GadCinema.UI = (function () {
 
   function openOfficialVideoPicker(title, videos) {
     const typeLabels = { Trailer: "Трейлер", Teaser: "Тизер", Clip: "Фрагмент", Featurette: "О фильме" };
-    const cards = videos.map((video) => {
+    const cards = videos.slice(0, 12).map((video) => {
       const videoTitle = video.name || `${title} — ${typeLabels[video.type] || "Видео"}`;
       return `
         <button type="button" class="official-video-choice" data-video-key="${escapeHtml(video.key)}" data-video-title="${escapeHtml(videoTitle)}">

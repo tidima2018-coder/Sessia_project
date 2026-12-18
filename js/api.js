@@ -372,7 +372,17 @@ window.GadCinema.API = (function () {
     if (!safeType || !Number.isInteger(numId) || numId <= 0) return [];
     const cacheKey = `official-videos:${safeType}:${numId}`;
     const cached = Storage.getCachedApi(cacheKey);
-    if (cached) return cached.videos || [];
+    if (cached) {
+      const cachedVideos = normalizeOfficialVideos(cached.videos || []);
+      const combined = [...new Map([
+        ...cachedVideos,
+        ...normalizeOfficialVideos(knownVideos)
+      ].map((video) => [video.key, video])).values()];
+      if (combined.length > cachedVideos.length) {
+        Storage.setCachedApi(cacheKey, { videos: combined }, 24 * 60 * 60 * 1000);
+      }
+      return combined;
+    }
     if (trailerLookups.has(cacheKey)) return trailerLookups.get(cacheKey);
 
     const lookup = (async () => {
