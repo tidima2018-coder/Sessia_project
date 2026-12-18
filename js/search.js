@@ -19,12 +19,15 @@ window.GadCinema.Search = (function () {
     input.addEventListener("input", () => {
       const q = input.value.trim();
       clearBtn.hidden = !q;
+      lastQuery = q;
       clearTimeout(debounceTimer);
       if (!q) {
         dropdown.hidden = true;
         dropdown.innerHTML = "";
         return;
       }
+      dropdown.hidden = false;
+      dropdown.innerHTML = `<div class="search-empty">Поиск по каталогу «${UI.escapeHtml(q)}»...</div>`;
       debounceTimer = setTimeout(() => runLiveSearch(q), 340);
     });
 
@@ -39,6 +42,8 @@ window.GadCinema.Search = (function () {
         e.preventDefault();
         const q = input.value.trim();
         if (q) {
+          clearTimeout(debounceTimer);
+          lastQuery = "";
           dropdown.hidden = true;
           window.location.hash = `#/search?q=${encodeURIComponent(q)}`;
         }
@@ -49,6 +54,8 @@ window.GadCinema.Search = (function () {
     });
 
     clearBtn?.addEventListener("click", () => {
+      clearTimeout(debounceTimer);
+      lastQuery = "";
       input.value = "";
       clearBtn.hidden = true;
       dropdown.hidden = true;
@@ -148,6 +155,7 @@ window.GadCinema.Search = (function () {
         });
       });
     } catch {
+      if (lastQuery !== query) return;
       dropdown.innerHTML = `<div class="search-empty">Ошибка при выполнении поиска. Попробуйте ещё раз.</div>`;
     }
   }
