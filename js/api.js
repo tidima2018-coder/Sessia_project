@@ -15,7 +15,8 @@ window.GadCinema.API = (function () {
     if (configLoaded) return publicConfig;
     try {
       const response = await fetch("/api/config", { signal: AbortSignal.timeout(2000) });
-      if (response.ok) {
+      const contentType = response.headers?.get("content-type") || "";
+      if (response.ok && contentType.toLowerCase().includes("application/json")) {
         const serverConfig = await response.json();
         publicConfig.tmdbProxyAvailable = Boolean(serverConfig.tmdbAvailable);
       }
@@ -301,20 +302,20 @@ window.GadCinema.API = (function () {
         }
       }
       const detail = normalizeItem(data, safeType);
-      const hasOfficialVideo = (detail.videos?.results || []).some((video) =>
-        video?.site === "YouTube" && video.key && video.official === true &&
-        ["Trailer", "Teaser", "Clip", "Featurette"].includes(video.type)
-      );
+      const verifiedVideos = normalizeOfficialVideos(detail.videos?.results || []);
+      const hasOfficialVideo = verifiedVideos.length > 0;
       if (!hasOfficialVideo) {
         detail.videos = { results: await fetchTitleVideos(safeType, numId) };
+      } else {
+        detail.videos = { results: verifiedVideos };
       }
       return detail;
     } catch {
       const fb = FallbackData.getDetail(safeType, numId);
       if (!fb) return null;
       const fallbackDetail = normalizeItem(fb, safeType);
-      // Only TMDB's response for this exact type and ID can authorize a trailer.
-      fallbackDetail.videos = { results: [] };
+      // Local trailer keys are stored on the exact typed TMDB record in the bundled catalog.
+      fallbackDetail.videos = { results: normalizeOfficialVideos(fallbackDetail.videos?.results || []) };
       return fallbackDetail;
     }
   }
@@ -333,14 +334,68 @@ window.GadCinema.API = (function () {
     if (mediaType !== "movie" && mediaType !== "tv") return [];
     const numId = Number(id);
     if (!Number.isInteger(numId) || numId <= 0) return [];
+    const supportedTypes = new Set(["Trailer", "Teaser", "Clip", "Featurette"]);
+    const seen = new Set();
+    const results = [];
+    const localizedResults = await Promise.all(["ru-RU", "en-US"].map(async (language) => {
+      try {
+        const data = await request(`${mediaType}/${numId}/videos`, { language });
+        return data.results || [];
+      } catch {
+        // Russian and English metadata are optional sources for this same TMDB ID.
+        return [];
+      }
+    }));
+    for (const video of localizedResults.flat()) {
+      if (!video || video.site !== "YouTube" || video.official !== true || !supportedTypes.has(video.type)
+        || !/^[A-Za-z0-9_-]{11}$/.test(video.key || "") || seen.has(video.key)) continue;
+      seen.add(video.key);
+      results.push({ ...video, site: "YouTube", official: true });
+    }
+    return results;
+  }
+
+  function normalizeOfficialVideos(videos) {
+    const supportedTypes = new Set(["Trailer", "Teaser", "Clip", "Featurette"]);
+    const seen = new Set();
+    return (Array.isArray(videos) ? videos : []).filter((video) => {
+      if (!video || video.site !== "YouTube" || video.official !== true || !supportedTypes.has(video.type)
+        || !/^[A-Za-z0-9_-]{11}$/.test(video.key || "") || seen.has(video.key)) return false;
+      seen.add(video.key);
+      return true;
+    });
+  }
+
+  async function findTitleVideos(mediaType, id, knownVideos = []) {
+    const safeType = mediaType === "tv" ? "tv" : mediaType === "movie" ? "movie" : "";
+    const numId = Number(id);
+    if (!safeType || !Number.isInteger(numId) || numId <= 0) return [];
+    const cacheKey = `official-videos:${safeType}:${numId}`;
+    const cached = Storage.getCachedApi(cacheKey);
+    if (cached) return cached.videos || [];
+    if (trailerLookups.has(cacheKey)) return trailerLookups.get(cacheKey);
+
+    const lookup = (async () => {
+      const localDetail = FallbackData.getDetail(safeType, numId);
+      const candidates = [
+        ...normalizeOfficialVideos(knownVideos),
+        ...normalizeOfficialVideos(await fetchTitleVideos(safeType, numId)),
+        ...normalizeOfficialVideos(localDetail?.videos?.results || [])
+      ];
+      const seen = new Set();
+      const videos = candidates.filter((video) => {
+        if (seen.has(video.key)) return false;
+        seen.add(video.key);
+        return true;
+      });
+      Storage.setCachedApi(cacheKey, { videos }, videos.length ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000);
+      return videos;
+    })();
+    trailerLookups.set(cacheKey, lookup);
     try {
-      const data = await request(`${mediaType}/${numId}/videos`, { language: "en-US" });
-      const supportedTypes = new Set(["Trailer", "Teaser", "Clip", "Featurette"]);
-      return (data.results || []).filter((video) =>
-        video && video.site === "YouTube" && video.key && video.official === true && supportedTypes.has(video.type)
-      );
-    } catch {
-      return [];
+      return await lookup;
+    } finally {
+      trailerLookups.delete(cacheKey);
     }
   }
 
@@ -375,12 +430,7 @@ window.GadCinema.API = (function () {
       let trailer = knownTrailer;
 
       if (!trailer) {
-        trailer = getOfficialTrailer(await fetchTitleVideos(safeType, numId));
-      }
-
-      if (!trailer) {
-        const localDetail = FallbackData.getDetail(safeType, numId);
-        trailer = getOfficialTrailer(localDetail?.videos?.results || []);
+        trailer = getOfficialTrailer(await findTitleVideos(safeType, numId));
       }
 
       Storage.setCachedApi(cacheKey, { trailer }, trailer ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000);
@@ -479,6 +529,7 @@ window.GadCinema.API = (function () {
     searchMulti,
     fetchDetail,
     fetchTitleVideos,
+    findTitleVideos,
     findTitleTrailer,
     fetchTitleImages,
     fetchEpisodeImages,

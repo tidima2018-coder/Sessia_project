@@ -22,6 +22,51 @@ window.GadCinema.UI = (function () {
     return dateStr && dateStr.length >= 4 ? dateStr.slice(0, 4) : "—";
   }
 
+  function getMediaOverview(item) {
+    for (const field of ["overview", "description", "plot", "synopsis"]) {
+      const value = item?.[field];
+      if (typeof value === "string" && value.trim()) return value.trim();
+    }
+    return "";
+  }
+
+  function renderCollectionButton(item, state) {
+    const saved = state.status !== "none" || state.favorite;
+    const genreIds = Array.isArray(item.genreIds) ? item.genreIds.join(",") : "";
+    const countries = Array.isArray(item.countries) ? item.countries.join(",") : "";
+    return `
+      <button
+        type="button"
+        class="btn btn-sm btn-glass card-collection-btn"
+        data-media-id="${Number(item.id)}"
+        data-media-type="${escapeHtml(item.mediaType)}"
+        data-title="${escapeHtml(item.title)}"
+        data-overview="${escapeHtml(getMediaOverview(item))}"
+        data-poster-path="${escapeHtml(item.posterPath || "")}"
+        data-backdrop-path="${escapeHtml(item.backdropPath || "")}"
+        data-release-date="${escapeHtml(item.releaseDate || "")}"
+        data-vote-average="${Number(item.voteAverage) || 0}"
+        data-genre-ids="${escapeHtml(genreIds)}"
+        data-countries="${escapeHtml(countries)}"
+        data-runtime="${Number(item.runtime) || 0}"
+        data-seasons-count="${Number(item.seasonsCount) || 0}"
+        aria-pressed="${saved}"
+        ${saved ? "disabled" : ""}
+      >${saved ? "В коллекции" : "Сохранить"}</button>
+    `;
+  }
+
+  function renderCardFavoriteButton(item, state) {
+    const isFavorite = Boolean(state.favorite);
+    const title = escapeHtml(item.title);
+    return `
+      <button type="button" class="card-favorite-btn" data-media-id="${Number(item.id)}"
+        data-media-type="${escapeHtml(item.mediaType)}" aria-pressed="${isFavorite}"
+        aria-label="${isFavorite ? "Убрать" : "Добавить"} «${title}» ${isFavorite ? "из избранного" : "в избранное"}"
+        title="${isFavorite ? "Убрать из избранного" : "В избранное"}">${isFavorite ? "♥" : "♡"}</button>
+    `;
+  }
+
   function formatDateRu(dateStr) {
     if (!dateStr) return "Дата уточняется";
     try {
@@ -145,7 +190,7 @@ window.GadCinema.UI = (function () {
     const statusLabel = state.status && state.status !== "none" ? getStatusLabel(state.status) : "";
     const detailHash = `#/${item.mediaType}/${item.id}`;
     const watchHash = `#/${item.mediaType}/${item.id}?autoplay=1`;
-    const shortDesc = item.overview?.trim() || "Информация временно недоступна.";
+    const shortDesc = getMediaOverview(item);
 
     return `
       <article class="media-card" data-id="${item.id}" data-type="${item.mediaType}">
@@ -161,14 +206,15 @@ window.GadCinema.UI = (function () {
             <span class="card-badge rating">★ ${escapeHtml(rating)}</span>
             ${statusLabel ? `<span class="card-badge status-pill">${escapeHtml(statusLabel)}</span>` : `<span class="card-badge">${item.mediaType === "tv" ? "Сериал" : "Фильм"}</span>`}
           </div>
+          ${renderCardFavoriteButton(item, state)}
           <div class="card-hover-overlay">
             <div class="card-hover-facts">
               <div><strong>${escapeHtml(year)}</strong> • ${escapeHtml(country)} • ${escapeHtml(duration)}</div>
               <div>Премьера: ${escapeHtml(premiere)}</div>
             </div>
-            <p class="card-hover-desc">${escapeHtml(shortDesc)}</p>
+            ${shortDesc ? `<p class="card-hover-desc">${escapeHtml(shortDesc)}</p>` : ""}
             <div class="card-hover-actions">
-              <a href="${detailHash}" class="btn btn-glass media-info-open-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}">Подробнее</a>
+              <a href="${detailHash}" class="btn btn-glass media-info-open-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}" data-overview="${escapeHtml(getMediaOverview(item))}">Подробнее</a>
               <a href="${watchHash}" class="btn btn-gold">Смотреть</a>
             </div>
           </div>
@@ -185,10 +231,11 @@ window.GadCinema.UI = (function () {
           <div class="card-genre-line" title="${escapeHtml(genres)} • ${escapeHtml(premiere)}">
             ${escapeHtml(genres)} • ${escapeHtml(premiere)}
           </div>
-          <p class="card-mobile-desc">${escapeHtml(shortDesc)}</p>
+          ${shortDesc ? `<p class="card-mobile-desc">${escapeHtml(shortDesc)}</p>` : ""}
           <button type="button" class="btn btn-sm btn-glass card-trailer-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}">
             Смотреть трейлер
           </button>
+          ${renderCollectionButton(item, state)}
         </div>
       </article>
     `;
@@ -209,7 +256,7 @@ window.GadCinema.UI = (function () {
     const statusLabel = state.status && state.status !== "none" ? getStatusLabel(state.status) : "";
     const detailHash = `#/${item.mediaType}/${item.id}`;
     const watchHash = `#/${item.mediaType}/${item.id}?autoplay=1`;
-    const shortDesc = item.overview || "Описание для этой записи в офлайн каталоге не предоставлено.";
+    const shortDesc = getMediaOverview(item) || "Описание пока недоступно.";
 
     return `
       <article class="kinogo-card" data-id="${item.id}" data-type="${item.mediaType}">
@@ -253,10 +300,12 @@ window.GadCinema.UI = (function () {
               <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
               Смотреть онлайн
             </a>
-            <a href="${detailHash}" class="btn btn-glass media-info-open-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}">Подробнее</a>
+            <a href="${detailHash}" class="btn btn-glass media-info-open-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}" data-overview="${escapeHtml(getMediaOverview(item))}">Подробнее</a>
             <button type="button" class="btn btn-glass card-trailer-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}">
               Смотреть трейлер
             </button>
+            ${renderCollectionButton(item, state)}
+            ${renderCardFavoriteButton(item, state)}
           </div>
         </div>
       </article>
@@ -374,8 +423,8 @@ window.GadCinema.UI = (function () {
     const episodeCount = getMediaInfoEpisodeCount(item);
     const collectionState = Storage.getItemState(item.mediaType, item.id);
     const alreadyInCollection = collectionState.status !== "none"
-      || collectionState.favorite
-      || Number(collectionState.personalRating) > 0;
+      || collectionState.favorite;
+    const overview = getMediaOverview(item) || "Описание пока недоступно.";
     const meta = [
       `<span class="media-info-type">${item.mediaType === "tv" ? "Сериал" : "Фильм"}</span>`,
       year ? `<span class="media-info-year">${escapeHtml(year)}</span>` : "",
@@ -417,7 +466,7 @@ window.GadCinema.UI = (function () {
         <div class="media-info-content">
           <section class="media-info-section">
             <h3 class="media-info-section-title">Описание</h3>
-            <p class="media-info-overview">${escapeHtml(item.overview?.trim() || "Описание пока недоступно.")}</p>
+            <p class="media-info-overview">${escapeHtml(overview)}</p>
           </section>
           ${facts.length ? `<dl class="media-info-facts">${facts.join("")}</dl>` : ""}
           ${cast.length ? `
@@ -435,7 +484,7 @@ window.GadCinema.UI = (function () {
     `;
   }
 
-  async function openMediaInfoModal(mediaType, id, cardTitle = "") {
+  async function openMediaInfoModal(mediaType, id, cardTitle = "", cardOverview = "") {
     if (mediaType !== "movie" && mediaType !== "tv") {
       showToast("Не удалось определить тип произведения.", "error");
       return false;
@@ -471,14 +520,15 @@ window.GadCinema.UI = (function () {
         openModal(title, `
           <div class="media-info-state">
             <p>Информация об этом произведении пока недоступна.</p>
-            <button type="button" class="btn btn-glass media-info-retry-btn" data-media-id="${numericId}" data-media-type="${escapeHtml(mediaType)}" data-title="${escapeHtml(title)}">Попробовать ещё раз</button>
+            <button type="button" class="btn btn-glass media-info-retry-btn" data-media-id="${numericId}" data-media-type="${escapeHtml(mediaType)}" data-title="${escapeHtml(title)}" data-overview="${escapeHtml(cardOverview)}">Попробовать ещё раз</button>
           </div>
         `, { wide: true, mediaInfo: true });
         return false;
       }
 
-      activeMediaInfoItem = item;
-      openModal(item.title, renderMediaInfoModal(item), { wide: true, mediaInfo: true });
+      const overview = getMediaOverview(item) || getMediaOverview({ overview: cardOverview });
+      activeMediaInfoItem = overview ? { ...item, overview } : item;
+      openModal(item.title, renderMediaInfoModal(activeMediaInfoItem), { wide: true, mediaInfo: true });
       return true;
     } catch (error) {
       console.error("[GadCinema] Failed to load media info modal:", error);
@@ -486,7 +536,7 @@ window.GadCinema.UI = (function () {
       openModal(title, `
         <div class="media-info-state">
           <p>Не удалось загрузить информацию. Проверьте соединение и попробуйте ещё раз.</p>
-          <button type="button" class="btn btn-glass media-info-retry-btn" data-media-id="${numericId}" data-media-type="${escapeHtml(mediaType)}" data-title="${escapeHtml(title)}">Повторить</button>
+          <button type="button" class="btn btn-glass media-info-retry-btn" data-media-id="${numericId}" data-media-type="${escapeHtml(mediaType)}" data-title="${escapeHtml(title)}" data-overview="${escapeHtml(cardOverview)}">Повторить</button>
         </div>
       `, { wide: true, mediaInfo: true });
       return false;
@@ -510,14 +560,14 @@ window.GadCinema.UI = (function () {
     if (!item || button?.disabled || !button) return false;
 
     const currentState = Storage.getItemState(item.mediaType, item.id);
-    if (currentState.status !== "none" || currentState.favorite || Number(currentState.personalRating) > 0) {
+    if (currentState.status !== "none" || currentState.favorite) {
       button.textContent = "Уже в коллекции";
       button.disabled = true;
       return false;
     }
 
-    Storage.setWatchStatus(item.mediaType, item.id, "planned", item);
-    if (Storage.getItemState(item.mediaType, item.id).status !== "planned") {
+    const saved = Storage.setWatchStatus(item.mediaType, item.id, "planned", item);
+    if (!saved.persisted || Storage.getItemState(item.mediaType, item.id).status !== "planned") {
       showToast("Не удалось сохранить произведение в коллекции.", "error");
       return false;
     }
@@ -546,23 +596,88 @@ window.GadCinema.UI = (function () {
     openModal(title, html, { wide: true });
   }
 
+  function openOfficialVideoPicker(title, videos) {
+    const typeLabels = { Trailer: "Трейлер", Teaser: "Тизер", Clip: "Фрагмент", Featurette: "О фильме" };
+    const cards = videos.map((video) => {
+      const videoTitle = video.name || `${title} — ${typeLabels[video.type] || "Видео"}`;
+      return `
+        <button type="button" class="official-video-choice" data-video-key="${escapeHtml(video.key)}" data-video-title="${escapeHtml(videoTitle)}">
+          <span class="official-video-preview">
+            <img src="https://img.youtube.com/vi/${encodeURIComponent(video.key)}/hqdefault.jpg" alt="" loading="lazy" decoding="async" />
+            <span class="official-video-play" aria-hidden="true">▶</span>
+          </span>
+          <span class="official-video-copy"><strong>${escapeHtml(videoTitle)}</strong><span>${typeLabels[video.type] || "Видео"} · Официальное видео</span></span>
+        </button>`;
+    }).join("");
+    openModal(`${title} — официальные видео`, `<div class="official-video-list">${cards}</div>`, { wide: true });
+  }
+
+  function playOfficialVideo(key, title) {
+    openVideoModal(title || "Официальное видео", key);
+  }
+
   async function playTitleTrailer({ mediaType, id, title, knownVideos = [], button = null }) {
+    if (mediaType !== "movie" && mediaType !== "tv") {
+      showToast("Не удалось определить тип произведения.", "error");
+      return false;
+    }
+    const numericId = Number(id);
+    if (!Number.isInteger(numericId) || numericId <= 0) {
+      showToast("Не удалось определить произведение.", "error");
+      return false;
+    }
+    const retrying = button?.dataset.trailerLookupFailed === "true";
+    if (retrying) {
+      const clearedTrailer = Storage.removeCachedApi(`official-trailer:${mediaType}:${numericId}`);
+      const clearedVideoList = Storage.removeCachedApi(`official-videos:${mediaType}:${numericId}`);
+      const clearedRuVideos = Storage.removeCachedApi(`${mediaType}/${numericId}/videos?language=ru-RU`);
+      const clearedEnVideos = Storage.removeCachedApi(`${mediaType}/${numericId}/videos?language=en-US`);
+      if (!clearedTrailer || !clearedVideoList || !clearedRuVideos || !clearedEnVideos) {
+        showToast("Не удалось повторить поиск трейлера. Попробуйте позже.", "error");
+        return false;
+      }
+    }
+
     if (button) {
       button.disabled = true;
-      button.dataset.originalLabel = button.textContent;
+      button.dataset.originalLabel = button.dataset.originalLabel || button.textContent;
+      delete button.dataset.trailerLookupFailed;
+      button.removeAttribute("title");
+      button.removeAttribute("aria-label");
       button.textContent = "Ищем трейлер…";
     }
 
     try {
-      const trailer = await API.findTitleTrailer(mediaType, id, knownVideos);
-      if (!trailer) {
-        if (button) button.textContent = "Трейлер пока недоступен";
-        showToast("Трейлер пока недоступен.", "info");
+      const videos = await API.findTitleVideos(mediaType, numericId, knownVideos);
+      if (!videos.length) {
+        if (button) {
+          button.textContent = "Трейлер пока недоступен";
+          button.dataset.trailerLookupFailed = "true";
+          button.title = "Нажмите, чтобы повторить поиск";
+          button.setAttribute("aria-label", `Трейлер для «${title}» пока недоступен. Нажмите, чтобы повторить поиск.`);
+        }
+        showToast("Трейлер пока недоступен. Нажмите кнопку ещё раз, чтобы повторить поиск.", "info");
         return false;
       }
 
-      openVideoModal(trailer.name || `${title} — официальный трейлер`, trailer.key);
+      if (videos.length === 1) {
+        const video = videos[0];
+        const typeLabel = { Trailer: "трейлер", Teaser: "тизер", Clip: "фрагмент", Featurette: "материал о фильме" }[video.type] || "видео";
+        openVideoModal(video.name || `${title} — официальный ${typeLabel}`, video.key);
+      } else {
+        openOfficialVideoPicker(title, videos);
+      }
       return true;
+    } catch (error) {
+      console.error("[GadCinema] Failed to find official trailer:", error);
+      if (button) {
+        button.textContent = "Не удалось найти трейлер";
+        button.dataset.trailerLookupFailed = "true";
+        button.title = "Нажмите, чтобы повторить поиск";
+        button.setAttribute("aria-label", `Не удалось найти трейлер для «${title}». Нажмите, чтобы повторить поиск.`);
+      }
+      showToast("Не удалось выполнить поиск трейлера. Нажмите кнопку ещё раз, чтобы повторить.", "error");
+      return false;
     } finally {
       if (button?.isConnected) {
         if (button.textContent === "Ищем трейлер…") {
@@ -696,6 +811,7 @@ window.GadCinema.UI = (function () {
     addMediaInfoItemToCollection,
     openTrailerModal,
     openVideoModal,
+    playOfficialVideo,
     playTitleTrailer,
     openImageModal,
 

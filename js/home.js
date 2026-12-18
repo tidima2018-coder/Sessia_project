@@ -11,11 +11,164 @@ window.GadCinema.Home = (function () {
   let heroRotationTimer = null;
   let activeCategoryId = Config.HOME_SHELVES[0].id;
   const shelfCache = new Map();
+  let collectionUpdateHandler = null;
+
+  function mediaIdentity(item) {
+    return `${item?.mediaType === "tv" ? "tv" : "movie"}:${Number(item?.id)}`;
+  }
+
+  function uniqueMedia(items) {
+    const seen = new Set();
+    return (items || []).filter((item) => {
+      const id = Number(item?.id);
+      const type = item?.mediaType;
+      if (!Number.isInteger(id) || id <= 0 || (type !== "movie" && type !== "tv")) return false;
+      const key = mediaIdentity(item);
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  function getContinueItems() {
+    const progressMap = Storage.getPlaybackProgressMap();
+    const collection = Storage.getCollectionMap();
+    const history = Storage.getHistory().slice().sort((a, b) => (b.viewedAt || 0) - (a.viewedAt || 0));
+    const output = [];
+    const used = new Set();
+
+    for (const item of history) {
+      const id = Number(item.id);
+      const type = item.mediaType === "tv" ? "tv" : "movie";
+      const identity = `${type}:${id}`;
+      if (!Number.isInteger(id) || id <= 0 || used.has(identity)) continue;
+      if (collection[identity]?.status === "watched") continue;
+
+      let seconds = 0;
+      let season = null;
+      let episode = null;
+      if (type === "movie") {
+        seconds = Number(progressMap[`movie:${id}`] || 0);
+      } else {
+        const episodes = Object.entries(progressMap)
+          .map(([key, value]) => {
+            const match = key.match(new RegExp(`^tv:${id}:s(\\d+):e(\\d+)$`));
+            return match ? {
+              season: Number(match[1]),
+              episode: Number(match[2]),
+              seconds: Number(value) || 0
+            } : null;
+          })
+          .filter(Boolean)
+          .sort((a, b) => b.season - a.season || b.episode - a.episode);
+        const latest = episodes[0];
+        if (latest) {
+          seconds = latest.seconds;
+          season = latest.season;
+          episode = latest.episode;
+        }
+      }
+
+      const runtimeSeconds = Number(item.runtime) > 0 ? Number(item.runtime) * 60 : 0;
+      if (seconds <= 5 || (runtimeSeconds && seconds >= runtimeSeconds - 5)) continue;
+      const percent = type === "movie" && runtimeSeconds
+        ? Math.floor((seconds / runtimeSeconds) * 100)
+        : null;
+      if (percent !== null && percent >= 98) continue;
+
+      output.push({
+        ...item,
+        id,
+        mediaType: type,
+        seconds,
+        percent,
+        season,
+        episode
+      });
+      used.add(identity);
+      if (output.length >= 6) break;
+    }
+    return output;
+  }
+
+  function getGenreProfile() {
+    const weights = new Map();
+    let evidence = 0;
+    const addGenres = (item, weight) => {
+      const ids = (item?.genreIds || []).map(Number).filter((id) => Number.isInteger(id) && id > 0);
+      if (!ids.length || !weight) return;
+      evidence += 1;
+      ids.forEach((id) => weights.set(id, (weights.get(id) || 0) + weight));
+    };
+
+    Storage.getHistory().forEach((item) => addGenres(item, 1.5));
+    Object.values(Storage.getCollectionMap()).forEach((entry) => {
+      const rating = Number(entry.personalRating) || 0;
+      const statusWeight = {
+        planned: 1,
+        watching: 2.5,
+        watched: 1.5,
+        dropped: -1.5
+      }[entry.status] || 0;
+      const weight = statusWeight + (entry.favorite ? 3 : 0)
+        + (rating >= 4 ? (rating - 3) * 2 : rating > 0 && rating <= 2 ? -2 : 0);
+      addGenres(entry.snapshot, weight);
+    });
+
+    return { weights, evidence };
+  }
+
+  function getShelfCandidates() {
+    return uniqueMedia([...shelfCache.values()].flat());
+  }
+
+  function renderPersonalShelf(title, subtitle, items) {
+    const uniqueItems = uniqueMedia(items).slice(0, 6);
+    if (!uniqueItems.length) return "";
+    return `
+      <section class="home-personal-shelf shelf-section">
+        <div class="shelf-header">
+          <div class="shelf-title-wrap">
+            <h2 class="shelf-title display-title">${UI.escapeHtml(title)}</h2>
+            <span class="shelf-subtitle">${UI.escapeHtml(subtitle)}</span>
+          </div>
+          <div class="shelf-controls">
+            <button type="button" class="icon-btn home-personal-prev" aria-label="Прокрутить подборку влево">‹</button>
+            <button type="button" class="icon-btn home-personal-next" aria-label="Прокрутить подборку вправо">›</button>
+          </div>
+        </div>
+        <div class="shelf-track home-personal-track">${uniqueItems.map(UI.renderMediaCard).join("")}</div>
+      </section>
+    `;
+  }
 
   function renderHeroBanner(items) {
-    const heroItems = (items || []).slice(0, 5);
-    if (!heroItems.length) return;
+    const today = new Date().toISOString().slice(0, 10);
+    const heroItems = uniqueMedia(items)
+      .filter((item) => {
+        const releaseDate = String(item.releaseDate || "");
+        const rating = Number(item.voteAverage);
+        return Boolean(
+          item.title?.trim()
+          && /^\d{4}-\d{2}-\d{2}$/.test(releaseDate)
+          && releaseDate <= today
+          && Number.isFinite(rating) && rating > 0 && rating <= 10
+          && Array.isArray(item.genreIds) && item.genreIds.length
+          && item.overview?.trim()
+          && item.countries?.length
+          && (item.backdropPath || item.posterPath)
+        );
+      })
+      .sort((a, b) => String(b.releaseDate).localeCompare(String(a.releaseDate))
+        || (Number(b.popularity) || 0) - (Number(a.popularity) || 0))
+      .slice(0, 5);
     let activeIdx = 0;
+    const section = document.getElementById("home-hero");
+    if (!section) return;
+    if (!heroItems.length) {
+      section.innerHTML = '<div class="hero-overlay"></div><div class="container"><div class="hero-content home-hero-static"><div class="hero-eyebrow">GadCinema · ваша киноплатформа</div><h1 class="hero-title display-title">Ваше следующее любимое кино</h1><p class="hero-overview">Откройте каталог, соберите личную коллекцию и продолжите просмотр с сохранённого места.</p><div class="hero-actions"><a href="#/catalog" class="btn btn-lg btn-gold">Открыть каталог</a></div></div></div>';
+      return;
+    }
 
     function buildSlide(item, idx) {
       const year = UI.formatYear(item.releaseDate);
@@ -45,13 +198,16 @@ window.GadCinema.Home = (function () {
               <span>•</span>
               <span>${UI.escapeHtml(country)}</span>
             </div>
-            <p class="hero-overview">${UI.escapeHtml(item.overview || "Погрузитесь в атмосферу большого кино: актёрский состав, рекомендации и плеер ждут вас на странице фильма.")}</p>
+      <p class="hero-overview">${UI.escapeHtml(item.overview.trim())}</p>
             <div class="hero-actions">
               <a href="#/${item.mediaType}/${item.id}?autoplay=1" class="btn btn-lg btn-gold">
                 <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                 Смотреть
               </a>
               <a href="#/${item.mediaType}/${item.id}" class="btn btn-lg btn-glass">Подробнее</a>
+              <button type="button" class="btn btn-lg btn-ghost" id="hero-watchlist-btn">
+                ${state.status !== "none" ? "Уже в коллекции" : "Буду смотреть"}
+              </button>
               <button type="button" class="btn btn-lg btn-ghost" id="hero-fav-btn" data-id="${item.id}" data-type="${item.mediaType}">
                 ${state.favorite ? "♥ В избранном" : "♡ В избранное"}
               </button>
@@ -63,9 +219,6 @@ window.GadCinema.Home = (function () {
         </div>
       `;
     }
-
-    const section = document.getElementById("home-hero");
-    if (!section) return;
 
     function mountSlide(idx) {
       activeIdx = idx;
@@ -80,8 +233,21 @@ window.GadCinema.Home = (function () {
       const favBtn = document.getElementById("hero-fav-btn");
       favBtn?.addEventListener("click", () => {
         const next = Storage.toggleFavorite(currentItem.mediaType, currentItem.id, currentItem);
+        if (!next.persisted) {
+          UI.showToast("Не удалось обновить избранное. Проверьте доступность хранилища браузера.", "error");
+          return;
+        }
         favBtn.textContent = next.favorite ? "♥ В избранном" : "♡ В избранное";
         UI.showToast(next.favorite ? "Добавлено в избранное" : "Удалено из избранного", "success");
+      });
+      document.getElementById("hero-watchlist-btn")?.addEventListener("click", () => {
+        const saved = Storage.setWatchStatus(currentItem.mediaType, currentItem.id, "planned", currentItem);
+        if (!saved.persisted) {
+          UI.showToast("Не удалось добавить фильм в коллекцию.", "error");
+          return;
+        }
+        document.getElementById("hero-watchlist-btn").textContent = "Уже в коллекции";
+        UI.showToast("Добавлено в список «Буду смотреть».", "success");
       });
     }
 
@@ -205,6 +371,211 @@ window.GadCinema.Home = (function () {
     UI.bindCardClicks(track);
   }
 
+  function renderContinueCard(item) {
+    const title = item.title || "Без названия";
+    const year = UI.formatYear(item.releaseDate);
+    const poster = item.posterPath
+      ? API.getImageUrl(item.posterPath, "w185")
+      : UI.buildPosterFallbackSvg(title, year, item.voteAverage ? Number(item.voteAverage).toFixed(1) : "");
+    const query = item.mediaType === "tv"
+      ? "?autoplay=1&season=" + item.season + "&episode=" + item.episode
+      : "?autoplay=1";
+    const progress = item.percent !== null
+      ? '<div class="home-progress-track" aria-label="Просмотрено ' + item.percent + '%"><span style="width:' + item.percent + '%"></span></div><small>' + item.percent + '% просмотрено</small>'
+      : (item.season !== null ? '<small>Сезон ' + item.season + ' · серия ' + item.episode + '</small>' : '<small>Продолжить с сохранённого места</small>');
+
+    return '<article class="home-continue-card">'
+      + '<a class="home-continue-link" href="#/' + item.mediaType + '/' + item.id + query + '">'
+      + '<img src="' + UI.escapeHtml(poster) + '" alt="" loading="lazy">'
+      + '<span class="home-continue-info"><strong>' + UI.escapeHtml(title) + '</strong>' + progress + '</span>'
+      + '</a>'
+      + '<button type="button" class="home-history-remove" data-media-type="' + item.mediaType + '" data-media-id="' + item.id + '" aria-label="Убрать ' + UI.escapeHtml(title) + ' из истории">Убрать</button>'
+      + '</article>';
+  }
+
+  function renderCollectionPreview() {
+    const counts = Storage.getCollectionCounts();
+    const entries = Object.values(Storage.getCollectionMap())
+      .filter((entry) => entry.status !== "none" || entry.favorite || Number(entry.personalRating) > 0)
+      .sort((a, b) => (b.updatedAt || 0) - (a.updatedAt || 0))
+      .slice(0, 3);
+    const tabs = [
+      ["planned", "Буду смотреть", counts.planned || 0],
+      ["watching", "Смотрю", counts.watching || 0],
+      ["watched", "Просмотрено", counts.watched || 0],
+      ["favorites", "Избранное", counts.favorites || 0]
+    ];
+    const previews = entries.map((entry) => {
+      const item = entry.snapshot || {};
+      const title = item.title || "Без названия";
+      const type = entry.mediaType === "tv" ? "tv" : "movie";
+      const poster = item.posterPath
+        ? API.getImageUrl(item.posterPath, "w185")
+        : UI.buildPosterFallbackSvg(title, UI.formatYear(item.releaseDate), "");
+      const status = entry.status && entry.status !== "none"
+        ? UI.getStatusLabel(entry.status)
+        : (entry.favorite ? "Избранное" : "Моя оценка " + entry.personalRating + "/5");
+      return '<a class="home-collection-item" href="#/' + type + '/' + Number(entry.id) + '">'
+        + '<img src="' + UI.escapeHtml(poster) + '" alt="" loading="lazy">'
+        + '<span><strong>' + UI.escapeHtml(title) + '</strong><small>' + UI.escapeHtml(status) + '</small></span>'
+        + '</a>';
+    }).join("");
+
+    return '<section class="home-personal-panel glass-panel home-collection-panel">'
+      + '<div class="home-personal-heading"><div><span class="hero-eyebrow">Ваши списки</span><h2>Моя коллекция</h2></div>'
+      + '<a class="shelf-more-link" href="#/collection">Открыть коллекцию →</a></div>'
+      + '<div class="home-collection-counts">' + tabs.map((tab) =>
+        '<a href="#/collection?tab=' + tab[0] + '"><strong>' + tab[2] + '</strong><span>' + UI.escapeHtml(tab[1]) + '</span></a>'
+      ).join("") + '</div>'
+      + (previews ? '<div class="home-collection-recent">' + previews + '</div>'
+        : '<p class="home-personal-empty">Добавляйте фильмы и сериалы — они появятся здесь.</p>')
+      + '</section>';
+  }
+
+  function renderHistoryStats() {
+    const collection = Object.values(Storage.getCollectionMap());
+    const watched = Storage.getCollectionByTab("watched");
+    const ratings = collection.map((entry) => Number(entry.personalRating) || 0).filter((rating) => rating > 0);
+    const average = ratings.length
+      ? (ratings.reduce((sum, rating) => sum + rating, 0) / ratings.length).toFixed(1)
+      : "—";
+    const movies = watched.filter((entry) => entry.mediaType !== "tv").length;
+    const series = watched.filter((entry) => entry.mediaType === "tv").length;
+    const favorites = collection.filter((entry) => entry.favorite).length;
+    const stats = [
+      ["Просмотрено", watched.length],
+      ["Фильмов", movies],
+      ["Сериалов", series],
+      ["Избранное", favorites],
+      ["Средняя оценка", average]
+    ];
+    return '<section class="home-personal-panel glass-panel home-stats-panel">'
+      + '<div class="home-personal-heading"><div><span class="hero-eyebrow">Только ваши данные</span><h2>Моя киноистория</h2></div></div>'
+      + '<div class="home-stats-grid">' + stats.map((stat) =>
+        '<div><strong>' + stat[1] + '</strong><span>' + UI.escapeHtml(stat[0]) + '</span></div>'
+      ).join("") + '</div></section>';
+  }
+
+  function renderPersonalDashboard() {
+    const dashboard = document.getElementById("home-personal-dashboard");
+    if (!dashboard) return;
+
+    const continueItems = getContinueItems();
+    const candidatePool = getShelfCandidates();
+    const collection = Storage.getCollectionMap();
+    const profile = getGenreProfile();
+    const eligible = (item) => {
+      const key = mediaIdentity(item);
+      return item.title?.trim()
+        && Array.isArray(item.genreIds) && item.genreIds.length
+        && Number(item.voteAverage) > 0
+        && !collection[key];
+    };
+    const candidates = candidatePool.filter(eligible);
+    const weightedGenres = [...profile.weights.entries()]
+      .filter((entry) => entry[1] > 0)
+      .sort((a, b) => b[1] - a[1]);
+    const scored = candidates.map((item) => ({
+      item,
+      score: item.genreIds.reduce((sum, id) => sum + Math.max(0, profile.weights.get(Number(id)) || 0), 0)
+    })).filter((entry) => entry.score > 0)
+      .sort((a, b) => b.score - a.score
+        || (Number(b.item.voteAverage) || 0) - (Number(a.item.voteAverage) || 0)
+        || (Number(b.item.popularity) || 0) - (Number(a.item.popularity) || 0));
+
+    const popularFallback = uniqueMedia([
+      ...(shelfCache.get("popular-movies") || []),
+      ...(shelfCache.get("popular-tv") || [])
+    ]).filter(eligible).sort((a, b) =>
+      (Number(b.popularity) || 0) - (Number(a.popularity) || 0)
+      || (Number(b.voteAverage) || 0) - (Number(a.voteAverage) || 0)
+    );
+    const hasPersonalSignal = profile.evidence > 0 && weightedGenres.length > 0 && scored.length > 0;
+    const recommended = hasPersonalSignal ? scored.map((entry) => entry.item) : popularFallback;
+    const shelves = [];
+
+    if (recommended.length) {
+      shelves.push(renderPersonalShelf(
+        hasPersonalSignal ? "Рекомендовано для вас" : "Популярно в каталоге",
+        hasPersonalSignal ? "Подборка учитывает ваши жанры, статусы, оценки и избранное" : "Популярные фильмы и сериалы из уже загруженного каталога",
+        recommended
+      ));
+    }
+
+    if (hasPersonalSignal && weightedGenres.length) {
+      const genreId = weightedGenres[0][0];
+      const genreName = Config.GENRES_RU[genreId];
+      if (genreName) {
+        shelves.push(renderPersonalShelf(
+          "Продолжить знакомство с жанром",
+          "Ещё варианты в жанре «" + genreName + "»",
+          candidates.filter((item) => item.genreIds.map(Number).includes(genreId))
+        ));
+      }
+    }
+
+    const popularity = candidates.map((item) => Number(item.popularity) || 0)
+      .filter((value) => value > 0).sort((a, b) => a - b);
+    const medianPopularity = popularity.length ? popularity[Math.floor(popularity.length / 2)] : 0;
+    shelves.push(renderPersonalShelf(
+      "Недооценённые фильмы",
+      "Высокая оценка зрителей при умеренной популярности",
+      candidates.filter((item) => item.mediaType === "movie"
+        && Number(item.voteAverage) >= 7
+        && Number(item.voteCount) >= 5
+        && Number(item.popularity) > 0
+        && Number(item.popularity) <= medianPopularity)
+        .sort((a, b) => (Number(b.voteAverage) || 0) - (Number(a.voteAverage) || 0))
+    ));
+    shelves.push(renderPersonalShelf(
+      "Короткие фильмы",
+      "Фильмы с известной продолжительностью до 100 минут",
+      candidates.filter((item) => item.mediaType === "movie"
+        && Number(item.runtime) > 0 && Number(item.runtime) <= 100
+        && Number(item.voteAverage) > 0)
+        .sort((a, b) => (Number(b.voteAverage) || 0) - (Number(a.voteAverage) || 0))
+    ));
+    shelves.push(renderPersonalShelf(
+      "Лёгкий вечер",
+      "Комедии, приключения и семейные фильмы с рейтингом от 6.5",
+      candidates.filter((item) => item.mediaType === "movie"
+        && [12, 16, 35, 10751].some((genre) => item.genreIds.map(Number).includes(genre))
+        && Number(item.voteAverage) >= 6.5)
+        .sort((a, b) => (Number(b.voteAverage) || 0) - (Number(a.voteAverage) || 0))
+    ));
+
+    dashboard.innerHTML = (continueItems.length
+      ? '<section class="home-personal-panel glass-panel home-continue-panel"><div class="home-personal-heading"><div><span class="hero-eyebrow">Сохранённый прогресс</span><h2>Продолжить просмотр</h2></div></div><div class="home-continue-list">'
+        + continueItems.map(renderContinueCard).join("") + '</div></section>'
+      : '')
+      + '<div class="home-personal-overview">' + renderCollectionPreview() + renderHistoryStats() + '</div>'
+      + shelves.join("");
+
+    dashboard.querySelectorAll(".home-history-remove").forEach((button) => {
+      button.addEventListener("click", () => {
+        const removed = Storage.removeFromHistory(button.dataset.mediaType, button.dataset.mediaId);
+        if (!removed) {
+          UI.showToast("Не удалось удалить запись из истории.", "error");
+          return;
+        }
+        UI.showToast("Запись удалена из истории.", "success");
+        renderPersonalDashboard();
+      });
+    });
+
+    dashboard.querySelectorAll(".home-personal-shelf").forEach((shelf) => {
+      const track = shelf.querySelector(".home-personal-track");
+      const step = () => Math.max(300, track.clientWidth * 0.8);
+      shelf.querySelector(".home-personal-prev")?.addEventListener("click", () => {
+        track.scrollBy({ left: -step(), behavior: "smooth" });
+      });
+      shelf.querySelector(".home-personal-next")?.addEventListener("click", () => {
+        track.scrollBy({ left: step(), behavior: "smooth" });
+      });
+      UI.bindCardClicks(track);
+    });
+  }
+
   async function render(root) {
     clearInterval(heroRotationTimer);
     const shelves = Config.HOME_SHELVES;
@@ -216,6 +587,8 @@ window.GadCinema.Home = (function () {
             <div class="skeleton" style="height:260px; max-width:680px;"></div>
           </div>
         </section>
+
+        <div id="home-personal-dashboard" class="home-personal-dashboard container"></div>
 
         <!-- Primary Kinogo-format vertical movie & series list -->
         <section class="kinogo-section container" aria-label="Основная лента фильмов">
@@ -249,6 +622,13 @@ window.GadCinema.Home = (function () {
       </div>
     `;
 
+    if (collectionUpdateHandler) {
+      window.removeEventListener("gadcinema:collection-updated", collectionUpdateHandler);
+    }
+    collectionUpdateHandler = renderPersonalDashboard;
+    window.addEventListener("gadcinema:collection-updated", collectionUpdateHandler);
+    renderPersonalDashboard();
+
     root.querySelectorAll("#kinogo-category-bar .tab-btn").forEach((btn) => {
       btn.addEventListener("click", () => selectKinogoCategory(btn.dataset.shelfId));
     });
@@ -262,14 +642,24 @@ window.GadCinema.Home = (function () {
         const items = API.dedupeItems(results[idx] || []);
         shelfCache.set(shelf.id, items);
         mountShelf(shelf, items);
-        if (i === 0 && idx === 0) renderHeroBanner(items);
         if (shelf.id === activeCategoryId) renderKinogoFeed(shelf, items);
       });
+      if (i === 0) {
+        renderHeroBanner(uniqueMedia([
+          ...(shelfCache.get("now-playing") || []),
+          ...(shelfCache.get("popular-movies") || [])
+        ]));
+      }
+      renderPersonalDashboard();
     }
   }
 
   function destroy() {
     clearInterval(heroRotationTimer);
+    if (collectionUpdateHandler) {
+      window.removeEventListener("gadcinema:collection-updated", collectionUpdateHandler);
+      collectionUpdateHandler = null;
+    }
   }
 
   return { render, destroy };

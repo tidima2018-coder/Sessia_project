@@ -58,7 +58,7 @@ window.GadCinema.Detail = (function () {
     const supportedTypes = new Set(["Trailer", "Teaser", "Clip", "Featurette"]);
     const seen = new Set();
     return (item.videos?.results || []).filter((video) => {
-      if (!video || video.site !== "YouTube" || !video.key || video.official !== true || !supportedTypes.has(video.type)) return false;
+      if (!video || video.site !== "YouTube" || !/^[A-Za-z0-9_-]{11}$/.test(video.key || "") || video.official !== true || !supportedTypes.has(video.type)) return false;
       const key = `${video.site}:${video.key}`;
       if (seen.has(key)) return false;
       seen.add(key);
@@ -322,7 +322,12 @@ window.GadCinema.Detail = (function () {
                   </div>
                 </section>
               `
-              : ""
+              : `
+                <section class="detail-section" id="video-moments-section">
+                  <h2 class="section-heading">&#1054;&#1092;&#1080;&#1094;&#1080;&#1072;&#1083;&#1100;&#1085;&#1099;&#1077; &#1074;&#1080;&#1076;&#1077;&#1086;</h2>
+                  <p class="media-gallery-empty">&#1054;&#1092;&#1080;&#1094;&#1080;&#1072;&#1083;&#1100;&#1085;&#1099;&#1077; &#1090;&#1088;&#1077;&#1081;&#1083;&#1077;&#1088;&#1099; &#1080; &#1076;&#1088;&#1091;&#1075;&#1080;&#1077; &#1088;&#1086;&#1083;&#1080;&#1082;&#1080; &#1076;&#1083;&#1103; &#1101;&#1090;&#1086;&#1075;&#1086; &#1087;&#1088;&#1086;&#1080;&#1079;&#1074;&#1077;&#1076;&#1077;&#1085;&#1080;&#1103; &#1087;&#1086;&#1082;&#1072; &#1085;&#1077; &#1085;&#1072;&#1081;&#1076;&#1077;&#1085;&#1099;.</p>
+                </section>
+              `
           }
 
           <!-- TV Series Seasons & Episodes -->
@@ -488,6 +493,10 @@ window.GadCinema.Detail = (function () {
       btn.addEventListener("click", () => {
         const chosen = btn.dataset.status;
         const saved = Storage.setWatchStatus(item.mediaType, item.id, chosen, item);
+        if (!saved.persisted) {
+          UI.showToast("Не удалось сохранить статус просмотра. Проверьте доступность хранилища браузера.", "error");
+          return;
+        }
         statusBtns.forEach((b) => b.classList.toggle("active", b.dataset.status === saved.status));
         if (statusLabelEl) {
           statusLabelEl.textContent = saved.status !== "none" ? `Текущий: ${UI.getStatusLabel(saved.status)}` : "Не выбран";
@@ -505,6 +514,10 @@ window.GadCinema.Detail = (function () {
     const favBtn = document.getElementById("detail-fav-btn");
     favBtn?.addEventListener("click", () => {
       const saved = Storage.toggleFavorite(item.mediaType, item.id, item);
+      if (!saved.persisted) {
+        UI.showToast("Не удалось обновить избранное. Проверьте доступность хранилища браузера.", "error");
+        return;
+      }
       favBtn.textContent = saved.favorite ? "♥ В избранном" : "♡ В избранное";
       UI.showToast(saved.favorite ? "Добавлено в избранное" : "Удалено из избранного", "success");
     });
@@ -516,6 +529,10 @@ window.GadCinema.Detail = (function () {
       btn.addEventListener("click", () => {
         const val = Number(btn.dataset.star);
         const saved = Storage.setPersonalRating(item.mediaType, item.id, val, item);
+        if (!saved.persisted) {
+          UI.showToast("Не удалось сохранить личную оценку. Проверьте доступность хранилища браузера.", "error");
+          return;
+        }
         starBtns.forEach((b) => b.classList.toggle("active", Number(b.dataset.star) <= saved.personalRating));
         if (ratingLabel) ratingLabel.textContent = `${saved.personalRating} / 5`;
         UI.showToast(`Личная оценка ${saved.personalRating}/5 сохранена`, "success");
@@ -524,14 +541,23 @@ window.GadCinema.Detail = (function () {
 
     // Mount Player strictly bound to this title (or initial S1E1 for TV)
     const playerMount = document.getElementById("detail-player-mount");
-    const initialSeason = item.mediaType === "tv" ? 1 : null;
-    const initialEpisode = item.mediaType === "tv" ? 1 : null;
+    const requestedSeason = Number(params.get("season")) || 1;
+    const requestedEpisode = Number(params.get("episode")) || 1;
+    const availableSeasonNumbers = (item.seasons || [])
+      .filter((season) => Number(season.season_number) >= 1)
+      .map((season) => Number(season.season_number));
+    const maxSeason = Math.max(1, Number(item.seasonsCount) || 1);
+    const validRequestedSeason = availableSeasonNumbers.length
+      ? (availableSeasonNumbers.includes(requestedSeason) ? requestedSeason : availableSeasonNumbers[0])
+      : (requestedSeason <= maxSeason ? requestedSeason : 1);
+    const initialSeason = item.mediaType === "tv" ? validRequestedSeason : null;
+    const initialEpisode = item.mediaType === "tv" ? requestedEpisode : null;
     Player.mount(playerMount, {
       item,
       trailerKey,
       seasonNumber: initialSeason,
       episodeNumber: initialEpisode,
-      episodeLabel: item.mediaType === "tv" ? "Сезон 1, Серия 1" : ""
+      episodeLabel: item.mediaType === "tv" ? `Сезон ${initialSeason}, Серия ${initialEpisode}` : ""
     });
 
     // Watch button scrolls smoothly to the player section
@@ -556,7 +582,7 @@ window.GadCinema.Detail = (function () {
 
     // TV Seasons & Episodes loader
     if (item.mediaType === "tv") {
-      initSeasonsSection(item, trailerKey, playerMount, loadEpisodeStillImages);
+      initSeasonsSection(item, trailerKey, playerMount, loadEpisodeStillImages, initialSeason);
     }
 
     if (params.get("autoplay") === "1") {
@@ -564,7 +590,7 @@ window.GadCinema.Detail = (function () {
     }
   }
 
-  async function initSeasonsSection(item, trailerKey, playerMount, loadEpisodeStillImages) {
+  async function initSeasonsSection(item, trailerKey, playerMount, loadEpisodeStillImages, requestedSeason = 1) {
     const tabsEl = document.getElementById("season-tabs");
     const listEl = document.getElementById("episodes-list");
     if (!tabsEl || !listEl) return;
@@ -577,7 +603,10 @@ window.GadCinema.Detail = (function () {
           name: `Сезон ${i + 1}`
         }));
 
-    let currentSeason = totalSeasons[0]?.season_number || 1;
+    const availableSeasonNumbers = totalSeasons.map((season) => Number(season.season_number));
+    let currentSeason = availableSeasonNumbers.includes(Number(requestedSeason))
+      ? Number(requestedSeason)
+      : (totalSeasons[0]?.season_number || 1);
 
     function renderSeasonTabs() {
       tabsEl.innerHTML = totalSeasons

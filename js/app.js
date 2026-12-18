@@ -13,6 +13,33 @@ window.GadCinema.App = (() => {
       button.setAttribute("aria-pressed", String(saved));
       button.textContent = saved ? "В коллекции" : "Сохранить";
     });
+    document.querySelectorAll(".card-favorite-btn").forEach((button) => {
+      const key = `${button.dataset.mediaType === "tv" ? "tv" : "movie"}:${Number(button.dataset.mediaId)}`;
+      const favorite = Boolean(collection[key]?.favorite);
+      button.setAttribute("aria-pressed", String(favorite));
+      button.setAttribute("aria-label", favorite ? "Убрать из избранного" : "Добавить в избранное");
+      button.title = favorite ? "Убрать из избранного" : "В избранное";
+      button.textContent = favorite ? "♥" : "♡";
+    });
+  }
+
+  function snapshotFromCardData(dataset) {
+    return {
+      id: Number(dataset.mediaId),
+      mediaType: dataset.mediaType,
+      title: dataset.title || "Без названия",
+      overview: dataset.overview || "",
+      posterPath: dataset.posterPath || "",
+      backdropPath: dataset.backdropPath || "",
+      releaseDate: dataset.releaseDate || "",
+      voteAverage: Number(dataset.voteAverage) || 0,
+      genreIds: dataset.genreIds
+        ? dataset.genreIds.split(",").map(Number).filter(Number.isFinite)
+        : [],
+      countries: dataset.countries ? dataset.countries.split(",") : [],
+      runtime: Number(dataset.runtime) || null,
+      seasonsCount: Number(dataset.seasonsCount) || null
+    };
   }
 
   function updateCollectionBadge() {
@@ -71,28 +98,32 @@ window.GadCinema.App = (() => {
         return;
       }
 
+      const favoriteButton = event.target.closest(".card-favorite-btn");
+      if (favoriteButton) {
+        event.preventDefault();
+        event.stopPropagation();
+        const card = favoriteButton.closest(".media-card, .kinogo-card");
+        const collectionButton = card?.querySelector(".card-collection-btn");
+        const snapshot = collectionButton ? snapshotFromCardData(collectionButton.dataset) : undefined;
+        const saved = Storage.toggleFavorite(
+          favoriteButton.dataset.mediaType,
+          favoriteButton.dataset.mediaId,
+          snapshot
+        );
+        if (!saved.persisted) {
+          UI.showToast("Не удалось обновить избранное. Проверьте доступность хранилища браузера.", "error");
+          return;
+        }
+        UI.showToast(saved.favorite ? "Добавлено в избранное." : "Удалено из избранного.", "success");
+        return;
+      }
+
       const collectionButton = event.target.closest(".card-collection-btn");
       if (collectionButton) {
         event.preventDefault();
         event.stopPropagation();
         if (collectionButton.disabled) return;
-        const dataset = collectionButton.dataset;
-        const snapshot = {
-          id: Number(dataset.mediaId),
-          mediaType: dataset.mediaType,
-          title: dataset.title || "Без названия",
-          overview: dataset.overview || "",
-          posterPath: dataset.posterPath || "",
-          backdropPath: dataset.backdropPath || "",
-          releaseDate: dataset.releaseDate || "",
-          voteAverage: Number(dataset.voteAverage) || 0,
-          genreIds: dataset.genreIds
-            ? dataset.genreIds.split(",").map(Number).filter(Number.isFinite)
-            : [],
-          countries: dataset.countries ? dataset.countries.split(",") : [],
-          runtime: Number(dataset.runtime) || null,
-          seasonsCount: Number(dataset.seasonsCount) || null
-        };
+        const snapshot = snapshotFromCardData(collectionButton.dataset);
         const saved = Storage.setWatchStatus(snapshot.mediaType, snapshot.id, "planned", snapshot);
         if (!saved.persisted || Storage.getItemState(snapshot.mediaType, snapshot.id).status !== "planned") {
           UI.showToast("Не удалось сохранить произведение в коллекции.", "error");
@@ -117,6 +148,13 @@ window.GadCinema.App = (() => {
       });
     });
     document.getElementById("modal-body")?.addEventListener("click", (event) => {
+      const videoChoice = event.target.closest(".official-video-choice");
+      if (videoChoice) {
+        event.preventDefault();
+        UI.playOfficialVideo(videoChoice.dataset.videoKey, videoChoice.dataset.videoTitle);
+        return;
+      }
+
       const retryButton = event.target.closest(".media-info-retry-btn");
       if (retryButton) {
         event.preventDefault();

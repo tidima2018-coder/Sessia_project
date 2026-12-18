@@ -143,14 +143,23 @@ window.GadCinema.Collection = (function () {
 
       card.querySelector(".col-status-select")?.addEventListener("change", (e) => {
         const nextStatus = e.target.value;
-        Storage.setWatchStatus(mediaType, id, nextStatus);
+        const saved = Storage.setWatchStatus(mediaType, id, nextStatus);
+        if (!saved.persisted) {
+          e.target.value = Storage.getItemState(mediaType, id).status;
+          UI.showToast("Не удалось сохранить статус просмотра. Проверьте доступность хранилища браузера.", "error");
+          return;
+        }
         UI.showToast(`Статус обновлён: ${UI.getStatusLabel(nextStatus)}`, "success");
         renderView(root);
       });
 
       card.querySelector(".col-remove-btn")?.addEventListener("click", () => {
-        const mode = activeTab === "favorites" ? "favorites" : "status";
-        Storage.removeFromCollection(mediaType, id, mode);
+        const mode = activeTab === "favorites" ? "favorites" : activeTab === "rated" ? "rating" : "status";
+        const removed = Storage.removeFromCollection(mediaType, id, mode);
+        if (!removed.persisted) {
+          UI.showToast("Не удалось удалить произведение из коллекции.", "error");
+          return;
+        }
         UI.showToast("Удалено из текущего списка коллекции.");
         renderView(root);
       });

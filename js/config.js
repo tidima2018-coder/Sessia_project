@@ -23,6 +23,7 @@ window.GadCinema.Config = {
     { id: "watching", label: "Смотрю" },
     { id: "watched", label: "Просмотрено" },
     { id: "dropped", label: "Бросил" },
+    { id: "rated", label: "Оценено" },
     { id: "favorites", label: "Избранное" }
   ],
 

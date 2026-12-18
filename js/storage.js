@@ -94,9 +94,9 @@ window.GadCinema.Storage = (function () {
     const isEmpty = next.status === "none" && !next.favorite && !next.personalRating;
     if (isEmpty) delete map[key];
     else map[key] = next;
-    safeWrite(KEYS.COLLECTION, map);
+    const persisted = safeWrite(KEYS.COLLECTION, map);
     window.dispatchEvent(new CustomEvent("gadcinema:collection-updated"));
-    return next;
+    return { ...next, persisted };
   }
 
   function setWatchStatus(mediaType, id, status, snapshotItem) {
@@ -115,14 +115,16 @@ window.GadCinema.Storage = (function () {
   function removeFromCollection(mediaType, id, mode = "all") {
     if (mode === "favorites") return upsertItemState(mediaType, id, { favorite: false });
     if (mode === "status") return upsertItemState(mediaType, id, { status: "none" });
+    if (mode === "rating") return upsertItemState(mediaType, id, { personalRating: 0 });
     return upsertItemState(mediaType, id, { status: "none", favorite: false, personalRating: 0 });
   }
 
   function getCollectionCounts() {
     const values = Object.values(getCollectionMap());
-    const counts = { planned: 0, watching: 0, watched: 0, dropped: 0, favorites: 0, totalUnique: values.length };
+    const counts = { planned: 0, watching: 0, watched: 0, dropped: 0, rated: 0, favorites: 0, totalUnique: values.length };
     for (const entry of values) {
       if (entry.status && counts[entry.status] !== undefined) counts[entry.status] += 1;
+      if (Number(entry.personalRating) > 0) counts.rated += 1;
       if (entry.favorite) counts.favorites += 1;
     }
     return counts;
@@ -130,7 +132,9 @@ window.GadCinema.Storage = (function () {
 
   function getCollectionByTab(tab) {
     const values = Object.values(getCollectionMap());
-    return tab === "favorites" ? values.filter((item) => item.favorite) : values.filter((item) => item.status === tab);
+    if (tab === "favorites") return values.filter((item) => item.favorite);
+    if (tab === "rated") return values.filter((item) => Number(item.personalRating) > 0);
+    return values.filter((item) => item.status === tab);
   }
 
   function getLocalReviews(mediaType, id) {
@@ -178,12 +182,27 @@ window.GadCinema.Storage = (function () {
     safeWrite(KEYS.HISTORY, []);
   }
 
+  function removeFromHistory(mediaType, id) {
+    const safeType = mediaType === "tv" ? "tv" : "movie";
+    const safeId = Number(id);
+    const history = getHistory();
+    const next = history.filter((entry) =>
+      !(entry.mediaType === safeType && Number(entry.id) === safeId)
+    );
+    return safeWrite(KEYS.HISTORY, next);
+  }
+
+  function getPlaybackProgressMap() {
+    const progress = safeRead(KEYS.PROGRESS, {});
+    return progress && typeof progress === "object" && !Array.isArray(progress) ? progress : {};
+  }
+
   function getPlaybackProgress(sourceKey) {
-    return Number(safeRead(KEYS.PROGRESS, {})[sourceKey] || 0);
+    return Number(getPlaybackProgressMap()[sourceKey] || 0);
   }
 
   function savePlaybackProgress(sourceKey, seconds) {
-    const progress = safeRead(KEYS.PROGRESS, {});
+    const progress = getPlaybackProgressMap();
     progress[sourceKey] = Math.floor(seconds);
     safeWrite(KEYS.PROGRESS, progress);
   }
@@ -221,6 +240,13 @@ window.GadCinema.Storage = (function () {
     safeWrite(KEYS.API_CACHE, cache);
   }
 
+  function removeCachedApi(cacheKey) {
+    const cache = safeRead(KEYS.API_CACHE, {});
+    if (!Object.prototype.hasOwnProperty.call(cache, cacheKey)) return true;
+    delete cache[cacheKey];
+    return safeWrite(KEYS.API_CACHE, cache);
+  }
+
   function getTotalUserReviewsCount() {
     return Object.values(safeRead(KEYS.REVIEWS, {}))
       .reduce((count, reviews) => count + (Array.isArray(reviews) ? reviews.length : 0), 0);
@@ -249,12 +275,15 @@ window.GadCinema.Storage = (function () {
     getHistory,
     addToHistory,
     clearHistory,
+    removeFromHistory,
     getPlaybackProgress,
+    getPlaybackProgressMap,
     savePlaybackProgress,
     getProfile,
     saveProfile,
     getCachedApi,
     setCachedApi,
+    removeCachedApi,
     resetAllUserData
   };
 })();
