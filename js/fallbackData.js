@@ -154,7 +154,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 148,
       posterPath: "/oYuLEt3zVCKq57qu2F8dT7NIa6f.jpg",
       backdropPath: "/8ZTVqvKDQ8emSGUEMjsS4yHAwrp.jpg",
-      trailerKey: "YoHD9XEInc0",
       directorId: 525,
       writer: "Кристофер Нолан",
       castIds: [6193],
@@ -192,7 +191,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 138,
       posterPath: "/4GDy0PHYX3VRXUtwK5ysFbg3kEx.jpg",
       backdropPath: "",
-      trailerKey: "5iaYLCiq5RM",
       directorId: 1032,
       writer: "Лаэта Калогридис",
       castIds: [6193],
@@ -230,7 +228,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 151,
       posterPath: "/nT97ifVT2J1yMQmeq20Qblg61T.jpg",
       backdropPath: "",
-      trailerKey: "iojhqm0JTW4",
       directorId: 1032,
       writer: "Уильям Монахан",
       castIds: [6193, 13240],
@@ -249,7 +246,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 139,
       posterPath: "/pB8BM7pdSp6B6Ih7QZ4DrQ3PmJK.jpg",
       backdropPath: "/hZkgoQYus5vegHoetLkCJzb17zJ.jpg",
-      trailerKey: "qtRKdVHc-cE",
       directorId: 7467,
       writer: "Джим Улс",
       castIds: [287],
@@ -268,7 +264,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 127,
       posterPath: "/6yoghtyTpznpBik8EngEmJskVUO.jpg",
       backdropPath: "",
-      trailerKey: "znmZoVkCjpI",
       directorId: 7467,
       writer: "Эндрю Кевин Уокер",
       castIds: [287],
@@ -287,7 +282,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 153,
       posterPath: "/7sfbEnaARXDDhKm0CZ7D7uc2sbo.jpg",
       backdropPath: "",
-      trailerKey: "KnrRy6kSFF0",
       directorId: 138,
       writer: "Квентин Тарантино",
       castIds: [287],
@@ -325,7 +319,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 124,
       posterPath: "/uy2trYgO8MOQfQXlvMaLhBnkUqg.jpg",
       backdropPath: "",
-      trailerKey: "i63STOtAL2g",
       directorId: null,
       writer: "Джонатан Лемкин",
       castIds: [13240],
@@ -344,7 +337,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 106,
       posterPath: "",
       backdropPath: "",
-      trailerKey: "9fbo_pQvU7M",
       directorId: null,
       writer: "Сет Макфарлейн",
       castIds: [13240],
@@ -363,7 +355,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 121,
       posterPath: "",
       backdropPath: "",
-      trailerKey: "yoLFk4JK_RM",
       directorId: null,
       writer: "Питер Берг",
       castIds: [13240],
@@ -382,7 +373,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 143,
       posterPath: "/z8onk7LV9Mmw6zKz4hT6pzzvmvl.jpg",
       backdropPath: "",
-      trailerKey: "naQr0uTrH_s",
       directorId: null,
       writer: "Тед Эллиот, Терри Россио",
       castIds: [85],
@@ -401,7 +391,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 136,
       posterPath: "/f89U3ADr1oiB1s9GkdPOEpXUk5H.jpg",
       backdropPath: "/icmmSD4vTTDKOq2vvdulafOGw93.jpg",
-      trailerKey: "vKQi3bBA1y8",
       directorId: null,
       writer: "Лана и Лилли Вачовски",
       castIds: [6384],
@@ -420,7 +409,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 101,
       posterPath: "/fZPSd91yGE9fCcCe6OoQr6E3Bev.jpg",
       backdropPath: "",
-      trailerKey: "C0BMx-qxsP4",
       directorId: null,
       writer: "Дерек Колстад",
       castIds: [6384],
@@ -439,7 +427,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 126,
       posterPath: "/78lPtwv72eTNqFW9COBYI0dWDJa.jpg",
       backdropPath: "/cyecB7godJ6kNHGONFjUyVN9OX5.jpg",
-      trailerKey: "8ugaeA-nMTc",
       directorId: null,
       writer: "Марк Фергус, Хоук Остби",
       castIds: [3223],
@@ -477,7 +464,6 @@ window.GadCinema.FallbackData = (function () {
       runtime: 152,
       posterPath: "/qJ2tW6WMUDux911r6m7haRef0WH.jpg",
       backdropPath: "/dqK9Hag1054tghRQSqLSfrkvQnA.jpg",
-      trailerKey: "EXeTwQWrcwY",
       directorId: 525,
       writer: "Джонатан Нолан, Кристофер Нолан",
       castIds: [3894],
@@ -574,7 +560,6 @@ window.GadCinema.FallbackData = (function () {
       seasonsCount: 5,
       posterPath: "/ztkUQFLlC19CCMYHW9o1zWhJRNq.jpg",
       backdropPath: "/9faGSFi5jam6pDWGNd0p8JcJgXQ.jpg",
-      trailerKey: "HhesaQXLuRY",
       directorId: null,
       writer: "Винс Гиллиган",
       castIds: [],
@@ -873,7 +858,7 @@ window.GadCinema.FallbackData = (function () {
     }));
     const cast = (t.castIds || []).map((pid) => {
       const p = PEOPLE[pid];
-      return p ? { id: p.id, name: p.name, original_name: p.originalName, profile_path: p.profile_path, character: "Главная роль" } : null;
+      return p ? { id: p.id, name: p.name, original_name: p.originalName, profile_path: p.profile_path } : null;
     }).filter(Boolean);
 
     const crew = [];
@@ -917,7 +902,7 @@ window.GadCinema.FallbackData = (function () {
     if (!p) return null;
     const cast = TITLES
       .filter((t) => (t.castIds || []).includes(p.id))
-      .map((t) => ({ ...toCard(t), character: "Главная роль" }));
+      .map(toCard);
     const crew = TITLES
       .filter((t) => t.directorId === p.id)
       .map((t) => ({ ...toCard(t), job: "Режиссёр" }));

@@ -190,7 +190,7 @@ window.GadCinema.Home = (function () {
         </div>
       </div>
       <div class="shelf-track">
-        ${items.length ? items.map(UI.renderMediaCard).join("") : `<p style="color:var(--text-muted);">Нет доступных записей в этом разделе.</p>`}
+        ${items.length ? items.slice(0, 12).map(UI.renderMediaCard).join("") : `<p style="color:var(--text-muted);">Нет доступных записей в этом разделе.</p>`}
       </div>
     `;
 

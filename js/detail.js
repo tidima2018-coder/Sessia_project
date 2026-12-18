@@ -140,7 +140,7 @@ window.GadCinema.Detail = (function () {
     const writer = crew.find((c) => c.job === "Screenplay" || c.job === "Writer" || c.department === "Writing");
     const cast = (item.credits?.cast || []).filter((actor) => actor && actor.id && actor.name).slice(0, 14);
     const mainCharacters = cast
-      .filter((actor) => typeof actor.character === "string" && actor.character.trim() && actor.character.trim() !== "Главная роль")
+      .filter((actor) => typeof actor.character === "string" && actor.character.trim())
       .slice(0, 6);
     const videoMoments = getVideoMoments(item);
     const trailerKey = getTrailerKey(item);
@@ -160,6 +160,7 @@ window.GadCinema.Detail = (function () {
         <section class="detail-hero">
           <div class="detail-backdrop">
             <img src="${UI.escapeHtml(backdropSrc)}" alt="" onerror="this.onerror=null;this.src='${UI.escapeHtml(posterFb)}';" />
+            <img class="detail-backdrop-poster" src="${UI.escapeHtml(posterSrc)}" alt="" aria-hidden="true" />
           </div>
           <div class="container">
             <div class="detail-hero-grid">
@@ -195,7 +196,7 @@ window.GadCinema.Detail = (function () {
                       ${
                         director
                           ? (director.id ? `<a href="#/person/${director.id}" class="fact-link">${UI.escapeHtml(director.name)}</a>` : UI.escapeHtml(director.name))
-                          : "Информация уточняется"
+                          : "Сведения в каталоге отсутствуют"
                       }
                     </strong>
                   </div>
@@ -218,11 +219,15 @@ window.GadCinema.Detail = (function () {
                     <svg viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>
                     Смотреть онлайн
                   </button>
-                  ${
-                    trailerKey
-                      ? `<button type="button" class="btn btn-lg btn-glass" id="detail-trailer-btn">Трейлер</button>`
-                      : `<span class="btn btn-lg btn-glass" aria-disabled="true">Трейлер недоступен</span>`
-                  }
+                  <button
+                    type="button"
+                    class="btn btn-lg btn-glass"
+                    id="detail-trailer-btn"
+                    data-media-id="${item.id}"
+                    data-media-type="${UI.escapeHtml(item.mediaType)}"
+                    data-title="${UI.escapeHtml(item.title)}"
+                    ${trailerKey ? `data-trailer-key="${UI.escapeHtml(trailerKey)}"` : ""}
+                  >Смотреть трейлер</button>
                   <button type="button" class="btn btn-lg btn-ghost" id="detail-fav-btn">
                     ${userState.favorite ? "♥ В избранном" : "♡ В избранное"}
                   </button>
@@ -255,32 +260,31 @@ window.GadCinema.Detail = (function () {
             </div>
           </section>
 
-          <!-- Cast -->
-          ${
-            cast.length
-              ? `
-                <section class="detail-section">
-                  <h2 class="section-heading">Актёрский состав</h2>
-                  <div class="cast-track">
-                    ${cast.map((actor) => {
-                      const photo = actor.profile_path
-                        ? API.getImageUrl(actor.profile_path, "w300")
-                        : UI.buildPosterFallbackSvg(actor.name, "", "", true);
-                      const fb = UI.buildPosterFallbackSvg(actor.name, "", "", true);
-                      return `
-                        <a href="#/person/${actor.id}" class="cast-card">
-                          <img class="cast-photo" src="${UI.escapeHtml(photo)}" alt="${UI.escapeHtml(actor.name)}" loading="lazy" onerror="this.onerror=null;this.src='${UI.escapeHtml(fb)}';" />
-                          <div class="cast-info">
-                            <div class="cast-name">${UI.escapeHtml(actor.name)}</div>
-                            <div class="cast-role">${UI.escapeHtml(actor.character || "Роль")}</div>
-                          </div>
-                        </a>`;
-                    }).join("")}
-                  </div>
-                </section>
-              `
-              : ""
-          }
+          <section class="detail-section">
+            <h2 class="section-heading">&#1040;&#1082;&#1090;&#1105;&#1088;&#1099; &#1080; &#1087;&#1077;&#1088;&#1089;&#1086;&#1085;&#1072;&#1078;&#1080;</h2>
+            ${cast.length ? `<div class="cast-track">${cast.map((actor) => {
+              const photo = actor.profile_path ? API.getImageUrl(actor.profile_path, "w300") : "";
+              return `<a href="#/person/${actor.id}" class="cast-card">
+                ${photo ? `<img class="cast-photo" src="${UI.escapeHtml(photo)}" alt="${UI.escapeHtml(actor.name)}" loading="lazy" />` : `<div class="cast-photo cast-photo-unavailable">&#1060;&#1086;&#1090;&#1086; &#1074;&#1088;&#1077;&#1084;&#1077;&#1085;&#1085;&#1086; &#1085;&#1077;&#1076;&#1086;&#1089;&#1090;&#1091;&#1087;&#1085;&#1086;</div>`}
+                <div class="cast-info"><div class="cast-name">${UI.escapeHtml(actor.name)}</div>
+                  <div class="cast-role">&#1055;&#1077;&#1088;&#1089;&#1086;&#1085;&#1072;&#1078;: ${UI.escapeHtml(actor.character?.trim() || "Информация временно недоступна")}</div>
+                  ${actor.character_overview ? `<p class="cast-character-description">${UI.escapeHtml(actor.character_overview)}</p>` : ""}
+                </div></a>`;
+            }).join("")}</div>` : `<p class="detail-overview">&#1048;&#1085;&#1092;&#1086;&#1088;&#1084;&#1072;&#1094;&#1080;&#1103; &#1074;&#1088;&#1077;&#1084;&#1077;&#1085;&#1085;&#1086; &#1085;&#1077;&#1076;&#1086;&#1089;&#1090;&#1091;&#1087;&#1085;&#1072;.</p>`}
+          </section>
+
+          <section class="detail-section">
+            <h2 class="section-heading">&#1043;&#1083;&#1072;&#1074;&#1085;&#1099;&#1077; &#1075;&#1077;&#1088;&#1086;&#1080;</h2>
+            ${mainCharacters.length ? `<div class="cast-track">${mainCharacters.map((actor) => {
+              const photo = actor.profile_path ? API.getImageUrl(actor.profile_path, "w300") : "";
+              return `<article class="cast-card">
+                ${photo ? `<img class="cast-photo" src="${UI.escapeHtml(photo)}" alt="${UI.escapeHtml(actor.name)}" loading="lazy" />` : `<div class="cast-photo cast-photo-unavailable">&#1060;&#1086;&#1090;&#1086; &#1074;&#1088;&#1077;&#1084;&#1077;&#1085;&#1085;&#1086; &#1085;&#1077;&#1076;&#1086;&#1089;&#1090;&#1091;&#1087;&#1085;&#1086;</div>`}
+                <div class="cast-info"><div class="cast-name">${UI.escapeHtml(actor.character)}</div>
+                  <div class="cast-role">&#1040;&#1082;&#1090;&#1105;&#1088;: ${UI.escapeHtml(actor.name)}</div>
+                  ${actor.character_overview ? `<p class="cast-character-description">${UI.escapeHtml(actor.character_overview)}</p>` : ""}
+                </div></article>`;
+            }).join("")}</div>` : `<p class="detail-overview">&#1057;&#1074;&#1077;&#1076;&#1077;&#1085;&#1080;&#1103; &#1086; &#1087;&#1077;&#1088;&#1089;&#1086;&#1085;&#1072;&#1078;&#1072;&#1093; &#1074;&#1088;&#1077;&#1084;&#1077;&#1085;&#1085;&#1086; &#1085;&#1077;&#1076;&#1086;&#1089;&#1090;&#1091;&#1087;&#1085;&#1099;.</p>`}
+          </section>
 
           <section class="detail-section" id="media-stills-section">
             <h2 class="section-heading">${item.mediaType === "tv" ? "Кадры из сериала" : "Кадры из фильма"}</h2>
@@ -379,8 +383,18 @@ window.GadCinema.Detail = (function () {
             recommendations.length
               ? `
                 <section class="detail-section">
-                  <h2 class="section-heading">Похожие фильмы и рекомендации</h2>
-                  <div class="shelf-track" id="detail-recs-track">
+                  <div class="shelf-header">
+                    <h2 class="section-heading">Похожие фильмы и рекомендации</h2>
+                    <div class="shelf-controls">
+                      <button type="button" class="icon-btn detail-recs-prev" aria-label="Прокрутить рекомендации влево">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m15 18-6-6 6-6"/></svg>
+                      </button>
+                      <button type="button" class="icon-btn detail-recs-next" aria-label="Прокрутить рекомендации вправо">
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="m9 18 6-6-6-6"/></svg>
+                      </button>
+                    </div>
+                  </div>
+                  <div class="shelf-track" id="detail-recs-track" tabindex="0" aria-label="Похожие произведения">
                     ${recommendations.map(UI.renderMediaCard).join("")}
                   </div>
                 </section>
@@ -508,11 +522,6 @@ window.GadCinema.Detail = (function () {
       });
     });
 
-    // Trailer button
-    document.getElementById("detail-trailer-btn")?.addEventListener("click", () => {
-      UI.openTrailerModal(item.title, trailerKey);
-    });
-
     // Mount Player strictly bound to this title (or initial S1E1 for TV)
     const playerMount = document.getElementById("detail-player-mount");
     const initialSeason = item.mediaType === "tv" ? 1 : null;
@@ -536,11 +545,18 @@ window.GadCinema.Detail = (function () {
     Reviews.mount(document.getElementById("reviews-section"), item);
 
     // Recommendations click binding
-    UI.bindCardClicks(document.getElementById("detail-recs-track"));
+    const recommendationsTrack = document.getElementById("detail-recs-track");
+    UI.bindCardClicks(recommendationsTrack);
+    const scrollRecommendations = (direction) => {
+      if (!recommendationsTrack) return;
+      recommendationsTrack.scrollBy({ left: direction * Math.max(320, recommendationsTrack.clientWidth * 0.78), behavior: "smooth" });
+    };
+    root.querySelector(".detail-recs-prev")?.addEventListener("click", () => scrollRecommendations(-1));
+    root.querySelector(".detail-recs-next")?.addEventListener("click", () => scrollRecommendations(1));
 
     // TV Seasons & Episodes loader
     if (item.mediaType === "tv") {
-      initSeasonsSection(item, trailerKey, playerMount);
+      initSeasonsSection(item, trailerKey, playerMount, loadEpisodeStillImages);
     }
 
     if (params.get("autoplay") === "1") {
@@ -548,7 +564,7 @@ window.GadCinema.Detail = (function () {
     }
   }
 
-  async function initSeasonsSection(item, trailerKey, playerMount) {
+  async function initSeasonsSection(item, trailerKey, playerMount, loadEpisodeStillImages) {
     const tabsEl = document.getElementById("season-tabs");
     const listEl = document.getElementById("episodes-list");
     if (!tabsEl || !listEl) return;

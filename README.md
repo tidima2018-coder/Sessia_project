@@ -1,18 +1,24 @@
 # GadCinema
 
-GadCinema is a static Russian-language movie and series catalog. It uses the TMDB client API directly from the browser and stores the user's collection and API cache in LocalStorage. No database or application backend is required.
+GadCinema is a Russian-language movie and series catalog. It supports both static hosting and the existing Node.js server proxy, and stores the user's collection and API cache in LocalStorage. No database is required.
 
 ## Offline demonstration catalog
 
 The app bundles a static snapshot of 4,566 movie records and 2,984 TV records with real TMDB IDs, poster paths, genres, dates, and ratings. Adult IDs were filtered against TMDB's public daily exports dated 2026-12-14. This snapshot powers category shelves, search, filters, pagination, and detail pages when the API key is empty or the API cannot be reached. Supplemental movie descriptions are from the CC BY 4.0 [CrawlFeeds TMDB sample](https://github.com/CrawlFeeds/movies-datasets). The underlying snapshot came from [mariimao/csc316-project](https://github.com/mariimao/csc316-project), which identifies TMDB/Kaggle as its data source. Descriptions and episode lists are not present for most snapshot rows, so the UI leaves those fields unavailable instead of inventing them. This is a fixed demonstration sample, not a live TMDB feed.
 
-## Set up TMDB once
+After merging and filtering the bundled data, the app exposes 4,554 movies and 2,983 series. 1,131 records have a plot summary. The offline snapshot contains actor associations for 19 titles and no verified character names; the separate character section therefore reports unavailable until a live TMDB credits response supplies character names.
 
-Create a TMDB API key in your TMDB account, then set `TMDB_API_KEY` in `js/config.js`. The key is a public client credential: visitors can inspect it in browser network requests. Do not use a private read token here. TMDB metadata, posters, ratings, search, credits, and per-title trailers require a valid key and a static host that permits browser requests to TMDB.
+## TMDB access
 
-Open `index.html` through any static web host. With the key configured, catalog pages load on demand from TMDB; movies and series use separate discovery endpoints and items are deduplicated by media type and TMDB ID. Search uses TMDB's multi-search API. Results and detail requests are cached in LocalStorage, including expired entries as an offline fallback. TMDB paginates discovery results (normally 20 per page); browse or search additional pages rather than downloading the whole catalog at startup.
+Visitors never need to enter an API key. When hosted with the Node.js server, the client automatically uses its TMDB proxy; set `TMDB_API_KEY` or `TMDB_READ_TOKEN` only in the server environment (see `.env.example`). The server keeps this credential private. For static hosting without the proxy, a public TMDB API key can optionally be set in `js/config.js`, where it will be visible to visitors; never put a private read token there.
 
-TMDB provides metadata, artwork, ratings, cast, and trailer references. It does not provide full movies or grant streaming rights. A trailer is selected only from the Videos response for the exact movie/TV ID. If none is available, the detail page says “Трейлер недоступен”.
+Without a TMDB credential, the app still runs from its bundled catalog and 12 verified trailer links (8 movies and 4 series); live TMDB videos are unavailable for titles outside that local data. The live GadCinema static host currently has no `/api/config` proxy response and no public key, so it can only serve those bundled links until the existing Node proxy is deployed with a server-side credential. TMDB metadata, search, and title videos are fetched on demand and cached; the app does not fetch trailer data for every card.
+
+TMDB provides metadata, artwork, ratings, cast, and trailer references. It does not provide full movies or grant streaming rights.
+
+## Trailers
+
+The “Смотреть трейлер” button on a catalog card or title page looks up the exact `movie/{id}/videos` or `tv/{id}/videos` endpoint, then accepts only an official YouTube `Trailer`. Lookups are cached per media type and TMDB ID in LocalStorage, and concurrent clicks share a request. Without a live API response, the app falls back only to a short list of verified, exact-ID trailer records; if no matching official trailer is available, it displays “Трейлер пока недоступен”. Closing the modal removes the YouTube iframe to stop playback.
 
 ## Detail galleries
 

@@ -183,6 +183,9 @@ window.GadCinema.UI = (function () {
             ${escapeHtml(genres)} • ${escapeHtml(premiere)}
           </div>
           <p class="card-mobile-desc">${escapeHtml(shortDesc)}</p>
+          <button type="button" class="btn btn-sm btn-glass card-trailer-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}">
+            Смотреть трейлер
+          </button>
         </div>
       </article>
     `;
@@ -248,6 +251,9 @@ window.GadCinema.UI = (function () {
               Смотреть онлайн
             </a>
             <a href="${detailHash}" class="btn btn-glass">Подробнее</a>
+            <button type="button" class="btn btn-glass card-trailer-btn" data-media-id="${item.id}" data-media-type="${escapeHtml(item.mediaType)}" data-title="${escapeHtml(item.title)}">
+              Смотреть трейлер
+            </button>
           </div>
         </div>
       </article>
@@ -305,16 +311,24 @@ window.GadCinema.UI = (function () {
     const bodyEl = document.getElementById("modal-body");
     if (!backdrop) return;
     backdrop.hidden = true;
-    if (bodyEl) bodyEl.innerHTML = "";
+    if (bodyEl) {
+      bodyEl.querySelectorAll("iframe").forEach((frame) => {
+        frame.src = "about:blank";
+      });
+      bodyEl.innerHTML = "";
+    }
     document.body.style.overflow = "";
   }
 
   function openVideoModal(title, youtubeKey) {
-    if (!youtubeKey) return;
+    if (!/^[A-Za-z0-9_-]{11}$/.test(youtubeKey || "")) {
+      showToast("Трейлер пока недоступен.", "info");
+      return;
+    }
     const html = `
       <div class="trailer-frame-wrap">
         <iframe
-          src="https://www.youtube.com/embed/${encodeURIComponent(youtubeKey)}?autoplay=1&rel=0"
+          src="https://www.youtube-nocookie.com/embed/${encodeURIComponent(youtubeKey)}?autoplay=1&rel=0&playsinline=1"
           title="${escapeHtml(title)}"
           allow="accelerometer; autoplay; clipboard-write; encrypted-media; gyroscope; picture-in-picture"
           allowfullscreen
@@ -322,6 +336,33 @@ window.GadCinema.UI = (function () {
       </div>
     `;
     openModal(title, html, { wide: true });
+  }
+
+  async function playTitleTrailer({ mediaType, id, title, knownVideos = [], button = null }) {
+    if (button) {
+      button.disabled = true;
+      button.dataset.originalLabel = button.textContent;
+      button.textContent = "Ищем трейлер…";
+    }
+
+    try {
+      const trailer = await API.findTitleTrailer(mediaType, id, knownVideos);
+      if (!trailer) {
+        if (button) button.textContent = "Трейлер пока недоступен";
+        showToast("Трейлер пока недоступен.", "info");
+        return false;
+      }
+
+      openVideoModal(trailer.name || `${title} — официальный трейлер`, trailer.key);
+      return true;
+    } finally {
+      if (button?.isConnected) {
+        if (button.textContent === "Ищем трейлер…") {
+          button.textContent = button.dataset.originalLabel || "Смотреть трейлер";
+        }
+        button.disabled = false;
+      }
+    }
   }
 
   function openImageModal(title, imageUrl) {
@@ -444,6 +485,7 @@ window.GadCinema.UI = (function () {
     closeModal,
     openTrailerModal,
     openVideoModal,
+    playTitleTrailer,
     openImageModal,
 
     openProfileModal

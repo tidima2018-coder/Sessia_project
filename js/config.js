@@ -5,7 +5,7 @@ window.GadCinema = window.GadCinema || {};
 
 window.GadCinema.Config = {
   APP_NAME: "GadCinema",
-  // Public client key: set once here from your TMDB account. It is visible to site visitors.
+  // Optional key for static hosting only; prefer the private server-side proxy.
   TMDB_API_KEY: "",
   TMDB_API_BASE: "https://api.themoviedb.org/3",
   TMDB_IMG_BASE: "https://image.tmdb.org/t/p",

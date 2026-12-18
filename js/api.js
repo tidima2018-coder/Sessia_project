@@ -1,13 +1,29 @@
-/* TMDB client API: the public key is configured in js/config.js. */
+/* TMDB client API: prefer the server proxy; direct public-key access is optional. */
 window.GadCinema = window.GadCinema || {};
 
 window.GadCinema.API = (function () {
   const { Config, Storage, FallbackData } = window.GadCinema;
+  const trailerLookups = new Map();
 
-  let publicConfig = { tmdbAvailable: Boolean(Config.TMDB_API_KEY) };
+  let publicConfig = {
+    tmdbAvailable: Boolean(Config.TMDB_API_KEY),
+    tmdbProxyAvailable: false
+  };
+  let configLoaded = false;
 
   async function loadPublicConfig() {
-    publicConfig = { tmdbAvailable: Boolean(Config.TMDB_API_KEY) };
+    if (configLoaded) return publicConfig;
+    try {
+      const response = await fetch("/api/config", { signal: AbortSignal.timeout(2000) });
+      if (response.ok) {
+        const serverConfig = await response.json();
+        publicConfig.tmdbProxyAvailable = Boolean(serverConfig.tmdbAvailable);
+      }
+    } catch {
+      // Static hosting and offline mode use the bundled catalog instead.
+    }
+    publicConfig.tmdbAvailable = publicConfig.tmdbProxyAvailable || Boolean(Config.TMDB_API_KEY);
+    configLoaded = true;
     return publicConfig;
   }
 
@@ -51,9 +67,17 @@ window.GadCinema.API = (function () {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 12000);
     try {
-      if (!Config.TMDB_API_KEY) throw Object.assign(new Error("TMDB_API_KEY_UNCONFIGURED"), { code: "TMDB_API_KEY_UNCONFIGURED" });
-      queryParams.set("api_key", Config.TMDB_API_KEY);
-      const res = await fetch(`${Config.TMDB_API_BASE}/${endpoint}?${queryParams.toString()}`, {
+      if (!publicConfig.tmdbProxyAvailable && !Config.TMDB_API_KEY) {
+        throw Object.assign(new Error("TMDB_API_KEY_UNCONFIGURED"), { code: "TMDB_API_KEY_UNCONFIGURED" });
+      }
+      let requestUrl;
+      if (publicConfig.tmdbProxyAvailable) {
+        requestUrl = `/api/tmdb/${endpoint}?${queryParams.toString()}`;
+      } else {
+        queryParams.set("api_key", Config.TMDB_API_KEY);
+        requestUrl = `${Config.TMDB_API_BASE}/${endpoint}?${queryParams.toString()}`;
+      }
+      const res = await fetch(requestUrl, {
         headers: { Accept: "application/json" },
         signal: controller.signal
       });
@@ -320,6 +344,57 @@ window.GadCinema.API = (function () {
     }
   }
 
+  function getOfficialTrailer(videos) {
+    const trailer = (videos || []).find((video) =>
+      video?.site === "YouTube" &&
+      video.official === true &&
+      video.type === "Trailer" &&
+      /^[A-Za-z0-9_-]{11}$/.test(video.key || "")
+    );
+    return trailer ? {
+      key: trailer.key,
+      name: trailer.name || "",
+      site: "YouTube",
+      type: "Trailer",
+      official: true
+    } : null;
+  }
+
+  async function findTitleTrailer(mediaType, id, knownVideos = []) {
+    const safeType = mediaType === "tv" ? "tv" : mediaType === "movie" ? "movie" : "";
+    const numId = Number(id);
+    if (!safeType || !Number.isInteger(numId) || numId <= 0) return null;
+
+    const cacheKey = `official-trailer:${safeType}:${numId}`;
+    const cached = Storage.getCachedApi(cacheKey);
+    if (cached) return cached.trailer || null;
+    if (trailerLookups.has(cacheKey)) return trailerLookups.get(cacheKey);
+
+    const lookup = (async () => {
+      const knownTrailer = getOfficialTrailer(knownVideos);
+      let trailer = knownTrailer;
+
+      if (!trailer) {
+        trailer = getOfficialTrailer(await fetchTitleVideos(safeType, numId));
+      }
+
+      if (!trailer) {
+        const localDetail = FallbackData.getDetail(safeType, numId);
+        trailer = getOfficialTrailer(localDetail?.videos?.results || []);
+      }
+
+      Storage.setCachedApi(cacheKey, { trailer }, trailer ? 24 * 60 * 60 * 1000 : 60 * 60 * 1000);
+      return trailer;
+    })();
+
+    trailerLookups.set(cacheKey, lookup);
+    try {
+      return await lookup;
+    } finally {
+      trailerLookups.delete(cacheKey);
+    }
+  }
+
   async function fetchTitleImages(mediaType, id) {
     if (mediaType !== "movie" && mediaType !== "tv") return [];
     const numId = Number(id);
@@ -404,6 +479,7 @@ window.GadCinema.API = (function () {
     searchMulti,
     fetchDetail,
     fetchTitleVideos,
+    findTitleTrailer,
     fetchTitleImages,
     fetchEpisodeImages,
     fetchSeasonEpisodes,

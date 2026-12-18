@@ -30,6 +30,21 @@ window.GadCinema.App = (() => {
     document.addEventListener("keydown", (event) => {
       if (event.key === "Escape") UI.closeModal();
     });
+    document.getElementById("app-root")?.addEventListener("click", (event) => {
+      const button = event.target.closest(".card-trailer-btn, #detail-trailer-btn");
+      if (!button) return;
+      event.preventDefault();
+      event.stopPropagation();
+      void UI.playTitleTrailer({
+        mediaType: button.dataset.mediaType || button.closest("[data-type]")?.dataset.type,
+        id: button.dataset.mediaId || button.closest("[data-id]")?.dataset.id,
+        title: button.dataset.title || button.closest("[data-title]")?.dataset.title || "Произведение",
+        knownVideos: button.dataset.trailerKey
+          ? [{ site: "YouTube", type: "Trailer", official: true, key: button.dataset.trailerKey }]
+          : [],
+        button
+      });
+    });
     window.addEventListener("gadcinema:collection-updated", updateCollectionBadge);
     Search.init();
   }
