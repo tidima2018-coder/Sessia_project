@@ -12,6 +12,7 @@
   <link rel="stylesheet" href="css/styles.css" />
   <link rel="stylesheet" href="css/responsive.css" />
   <link rel="stylesheet" href="css/menus.css" />
+  <link rel="stylesheet" href="css/personal-home.css" />
 </head>
 <body>
   <div class="ambient-bg" aria-hidden="true">
@@ -83,6 +84,13 @@
           <div class="search-dropdown glass-panel" id="search-dropdown" role="listbox" hidden></div>
         </div>
 
+        <button type="button" class="icon-btn header-profile-btn" id="header-profile-btn" aria-label="Открыть профиль" title="Профиль">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+            <circle cx="12" cy="8" r="3.5"/>
+            <path d="M5 20c.7-3.1 3.2-5 7-5s6.3 1.9 7 5"/>
+          </svg>
+        </button>
+
         <button type="button" class="icon-btn mobile-menu-btn" id="mobile-menu-btn" title="Меню" aria-label="Открыть меню" aria-controls="mobile-nav-drawer" aria-expanded="false">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
             <path d="M4 7h16"/>
@@ -135,6 +143,29 @@
       </div>
     </div>
   </footer>
+
+  <nav class="mobile-bottom-nav" aria-label="Основные разделы">
+    <a href="#/" class="mobile-bottom-link mobile-nav-link" data-route="home" aria-label="Главная">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5.5v-6.5h-5V21H4a1 1 0 0 1-1-1v-9.5Z"/></svg>
+      <span>Главная</span>
+    </a>
+    <a href="#/catalog" class="mobile-bottom-link mobile-nav-link" data-route="catalog" aria-label="Каталог">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="3" y="4" width="7" height="7" rx="1.5"/><rect x="14" y="4" width="7" height="7" rx="1.5"/><rect x="3" y="14" width="7" height="7" rx="1.5"/><rect x="14" y="14" width="7" height="7" rx="1.5"/></svg>
+      <span>Каталог</span>
+    </a>
+    <a href="#/collection" class="mobile-bottom-link mobile-nav-link" data-route="collection" aria-label="Моя коллекция">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M19 21l-7-4.5L5 21V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v16Z"/></svg>
+      <span>Коллекция</span>
+    </a>
+    <a href="#/roulette" class="mobile-bottom-link mobile-nav-link" data-route="roulette" aria-label="Кинорулетка">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="2.5"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3"/></svg>
+      <span>Рулетка</span>
+    </a>
+    <button type="button" class="mobile-bottom-link mobile-bottom-profile" id="mobile-profile-btn" aria-label="Открыть профиль">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><circle cx="12" cy="8" r="3.5"/><path d="M5 20c.7-3.1 3.2-5 7-5s6.3 1.9 7 5"/></svg>
+      <span>Профиль</span>
+    </button>
+  </nav>
 
   <!-- Reusable Modal Root -->
   <div class="modal-backdrop" id="modal-backdrop" hidden>
